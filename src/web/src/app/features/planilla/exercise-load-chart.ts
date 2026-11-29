@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { PlanillaConfirmadaVista } from '../../core/planilla-api';
 
 type ReportRow = PlanillaConfirmadaVista['filas'][number];
@@ -12,6 +12,7 @@ type ReportRow = PlanillaConfirmadaVista['filas'][number];
 export class ExerciseLoadChart {
   readonly rows = input.required<ReportRow[]>();
   readonly paper = input(false);
+  readonly collapsed = signal(false);
   readonly groups = computed(() => {
     const groups = new Map<string, ReportRow[]>();
     for (const row of [...this.rows()].sort((a, b) => a.orden - b.orden)) {

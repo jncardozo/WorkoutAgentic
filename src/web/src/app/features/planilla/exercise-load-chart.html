@@ -1,8 +1,17 @@
 <section class="load-chart" [class.paper]="paper()" aria-label="Progresión de cargas por ejercicio">
   <header class="chart-heading">
-    <h2>Cargas por serie y ejercicio</h2>
-    <p>Cada ejercicio tiene su propia escala, desde 0 kg hasta su carga máxima de esta sesión.</p>
+    <div><h2>Cargas por serie y ejercicio</h2>
+      @if (paper() || !collapsed()) { <p>Cada ejercicio tiene su propia escala, desde 0 kg hasta su carga máxima de esta sesión.</p> }
+      @else { <p>{{ groups().length }} {{ groups().length === 1 ? 'ejercicio' : 'ejercicios' }} · Gráficas minimizadas</p> }
+    </div>
+    @if (!paper()) {
+      <button type="button" class="chart-toggle" [attr.aria-expanded]="!collapsed()" (click)="collapsed.set(!collapsed())">
+        {{ collapsed() ? 'Ver gráficas' : 'Minimizar gráficas' }}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+    }
   </header>
+  @if (paper() || !collapsed()) {
   <div class="exercise-charts">
     @for (group of groups(); track group.exercise) {
       <article class="exercise-chart" [attr.aria-label]="'Cargas de ' + group.exercise">
@@ -28,4 +37,5 @@
       </article>
     }
   </div>
+  }
 </section>

@@ -8,11 +8,14 @@ dialog {
   padding: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--borde-fuerte);
-  border-radius: 16px;
-  background: var(--panel);
+  border: 1px solid var(--glass-border);
+  border-top-color: #ffab664d;
+  border-radius: var(--glass-radius);
+  background: var(--glass-sheen), var(--glass-raised);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: var(--texto);
-  box-shadow: 0 24px 80px #0008;
+  box-shadow: var(--glass-shadow), 0 24px 80px #0008;
 }
 
 dialog::backdrop { background: #000b; }

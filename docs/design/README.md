@@ -5,6 +5,22 @@ SPA»), capturado como `prototipo-stitch.html` en esta carpeta. El HTML conserva
 el diseño histórico. La SPA de `src/web` usa la variante **Energy Orange** y
 tarjetas por ejercicio aprobadas en ADR-0032.
 
+## Acabado vigente — vidrio oscuro (ADR-0061)
+
+La SPA mantiene Energy Orange y aplica un material de vidrio oscuro al
+encabezado flotante, captura, menú de cuenta, historial y diálogos. Bordes finos,
+reflejos superiores y luz naranja estática aportan profundidad. Los tokens
+`--glass-*` y `--control-radius` viven en `src/web/src/styles.scss`.
+
+El desenfoque se limita a superficies concretas; tablas, campos y series
+editables conservan fondos sólidos para leer y corregir datos. No se aplica
+blur a los contenedores de la barra fija de guardado móvil. Sin soporte de
+desenfoque, con transparencia reducida o al imprimir se usan fondos opacos.
+
+El mockup es una referencia de acabado: se mantienen los flujos actuales,
+Tarjetas/Grilla en móvil y el historial en panel, sin agregar navegación inferior.
+La marca, tipografías y semántica de estados siguen vigentes.
+
 ## Diseño vigente — Energy Orange (ADR-0032)
 
 - Acento primario `#ff6a00`, hover `#ffab66`, activo `#e85d00`, texto oscuro

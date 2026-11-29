@@ -1,4 +1,4 @@
-/* Tokens Energy Orange (ADR-0032), sobre superficies oscuras Stitch. */
+/* Energy Orange (ADR-0032) y acabado de vidrio oscuro (ADR-0061). */
 
 :root {
   --bg: #080c10;
@@ -46,6 +46,27 @@
   --tipografia-titulo: 'Inter', system-ui, sans-serif;
   --tipografia-texto: 'Inter', system-ui, sans-serif;
   --tipografia-numeros: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Superficies opacas por defecto; la transparencia requiere soporte de blur. */
+  --glass-surface: var(--panel);
+  --glass-raised: var(--panel-2);
+  --glass-nav: var(--panel);
+  --glass-border: #ffffff1f;
+  --glass-edge: #ffffff14;
+  --glass-sheen: linear-gradient(145deg, #ffffff08, #ffffff00 55%);
+  --glass-shadow: 0 16px 48px #0004, inset 0 1px 0 var(--glass-edge);
+  --glass-blur: none;
+  --glass-radius: 22px;
+  --control-radius: 12px;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-surface: #0f141ce8;
+    --glass-raised: #161d29f5;
+    --glass-nav: #0f141cd9;
+    --glass-blur: blur(16px) saturate(115%);
+  }
 }
 
 * {
@@ -136,11 +157,11 @@ h3 {
   min-width: 0;
   max-width: 100%;
   position: relative;
-  background: var(--panel);
-  border: 1px solid var(--borde);
-  border-radius: 12px;
+  background: var(--glass-sheen), var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius);
   padding: 24px;
-  box-shadow: 0 20px 25px -5px rgba(2, 6, 23, 0.4), 0 8px 10px -6px rgba(2, 6, 23, 0.4);
+  box-shadow: var(--glass-shadow);
 }
 
 .btn {
@@ -151,9 +172,9 @@ h3 {
   font-family: var(--tipografia-texto);
   font-size: 12px;
   font-weight: 500;
-  border-radius: 8px;
-  border: 1px solid var(--borde);
-  background: var(--panel-2);
+  border-radius: var(--control-radius);
+  border: 1px solid var(--borde-fuerte);
+  background: var(--glass-sheen), var(--panel-2);
   color: var(--texto);
   padding: 6px 14px;
   cursor: pointer;
@@ -161,7 +182,14 @@ h3 {
     background 0.15s ease,
     border-color 0.15s ease,
     opacity 0.15s ease;
-  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.4);
+  box-shadow: inset 0 1px 0 #ffffff08, 0 2px 4px #0003;
+}
+
+.btn:focus-visible,
+.btn-enviar:focus-visible,
+.btn-enlace:focus-visible {
+  outline: 2px solid var(--acento-suave);
+  outline-offset: 3px;
 }
 
 .btn:hover:not(:disabled) {
@@ -178,7 +206,7 @@ h3 {
 }
 
 .btn-primario {
-  background: var(--acento);
+  background: linear-gradient(135deg, var(--ok), var(--acento) 70%);
   border-color: var(--acento);
   color: var(--texto-invertido);
   font-weight: 600;
@@ -234,15 +262,15 @@ h3 {
   gap: 8px;
   border: none;
   cursor: pointer;
-  border-radius: 8px;
-  background: var(--acento);
+  border-radius: var(--control-radius);
+  background: linear-gradient(135deg, var(--ok), var(--acento) 70%);
   color: var(--texto-invertido);
   font-family: var(--tipografia-texto);
   font-size: 12px;
   font-weight: 600;
   padding: 10px 20px;
   transition: background 0.15s ease;
-  box-shadow: var(--brillo-acento);
+  box-shadow: inset 0 1px 0 #ffffff40, var(--brillo-acento);
 }
 
 .btn-enviar:hover:not(:disabled) {
@@ -270,6 +298,35 @@ h3 {
 .btn-chico {
   padding: 6px 12px;
   font-size: 12px;
+}
+
+/* Acción de cierre: comparte el sistema de botones, sin estilos de datos. */
+.btn-confirmar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  cursor: pointer;
+  border-radius: var(--control-radius);
+  width: 100%;
+  flex-shrink: 0;
+  padding: 10px 24px;
+  font-family: var(--tipografia-texto);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ok-invertido);
+  background: linear-gradient(90deg, var(--acento), var(--ok));
+  transition: background 0.15s ease;
+  box-shadow: inset 0 1px 0 #ffffff40, var(--brillo-ok);
+}
+
+.btn-confirmar:focus-visible { outline: 2px solid var(--acento-suave); outline-offset: 3px; }
+.btn-confirmar:hover:not(:disabled) { background: linear-gradient(90deg, var(--acento-suave), #ffb780); }
+.btn-confirmar:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (min-width: 640px) {
+  .btn-confirmar { width: auto; }
 }
 
 /* ─── Encabezado de página (compartido por las vistas) ─────────────────────── */
@@ -389,7 +446,7 @@ h3 {
   color: var(--texto);
   background: var(--panel-inset);
   border: 1px solid var(--borde);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   padding: 10px 12px;
   width: 100%;
   outline: none;
@@ -400,6 +457,7 @@ h3 {
 .campo select:focus,
 .campo textarea:focus {
   border-color: var(--acento-fondo);
+  box-shadow: 0 0 0 3px #ff6a001a;
 }
 
 .campo input:disabled,
@@ -694,9 +752,28 @@ h3 {
   }
 }
 
-body:has(app-training-editor) app-root > .cabeza { display: none !important; }
-body:has(app-training-editor) app-pwa-install { display: none; }
-body:has(app-training-editor) app-root > .contenido { padding: 0 !important; max-width: none !important; }
+@media (max-width: 640px) {
+  .tarjeta { padding: 20px 16px; border-radius: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulso, .cuadricula tbody tr { animation: none; }
+}
+
+@media (prefers-reduced-transparency: reduce), print {
+  :root {
+    --glass-surface: var(--panel);
+    --glass-raised: var(--panel-2);
+    --glass-nav: var(--panel);
+    --glass-blur: none;
+    --glass-sheen: linear-gradient(transparent, transparent);
+  }
+}
+
+/* Solo el editor completo reemplaza el marco de la app (no las tarjetas móviles). */
+body:has(app-training-editor > .editor:not(.embedded)) app-root > .cabeza { display: none !important; }
+body:has(app-training-editor > .editor:not(.embedded)) app-pwa-install { display: none; }
+body:has(app-training-editor > .editor:not(.embedded)) app-root > .contenido { padding: 0 !important; max-width: none !important; }
 
 body:has(dialog.command-example-dialog[open]) { overflow: hidden; }
 body:has(dialog.install-help[open]) { overflow: hidden; }

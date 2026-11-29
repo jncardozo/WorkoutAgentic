@@ -9,6 +9,35 @@ const row = (orden: number, ejercicioCanonical: string, nroSerie: number, pesoKg
 });
 
 describe('ExerciseLoadChart', () => {
+  it('minimiza las gráficas y vuelve a desplegar los mismos valores', async () => {
+    const fixture = TestBed.createComponent(ExerciseLoadChart);
+    const rows = [row(1, 'Press', 1, 20), row(2, 'Press', 2, 40)];
+    fixture.componentRef.setInput('rows', rows);
+    await fixture.whenStable();
+    const button = fixture.nativeElement.querySelector('.chart-toggle') as HTMLButtonElement;
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    button.click();
+    await fixture.whenStable();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.textContent).toContain('Ver gráficas');
+    expect(fixture.nativeElement.querySelector('.exercise-charts')).toBeNull();
+    button.click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelectorAll('.load-track')).toHaveLength(2);
+    expect(fixture.nativeElement.textContent).toContain('40 kg');
+    expect(fixture.componentInstance.rows()).toBe(rows);
+  });
+
+  it('mantiene todas las gráficas en la vista para imprimir', async () => {
+    const fixture = TestBed.createComponent(ExerciseLoadChart);
+    fixture.componentRef.setInput('rows', [row(1, 'Press', 1, 20)]);
+    fixture.componentRef.setInput('paper', true);
+    fixture.componentInstance.collapsed.set(true);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.chart-toggle')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.exercise-chart')?.textContent).toContain('20 kg');
+  });
+
   it('identifica ejercicios, conserva orden de series y usa la escala de cada ejercicio', async () => {
     const fixture = TestBed.createComponent(ExerciseLoadChart);
     fixture.componentRef.setInput('rows', [row(3, 'Remo', 1, 100), row(2, 'Press', 2, 40), row(1, 'Press', 1, 20)]);

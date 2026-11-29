@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { PlanillaApi, PlanillaConfirmadaVista, fallaDe } from '../../core/planilla-api';
 import { DOCUMENT } from '@angular/common';
 import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
+import { groupTrainingWeeks, HISTORY_TIME_ZONE, normalizeHistorySearch } from './training-history-weeks';
 
 @Component({
   selector: 'app-training-history',
@@ -28,15 +29,33 @@ export class TrainingHistory {
   readonly actionError = signal<string | null>(null);
   readonly deleteMessage = computed(() => `¿Querés eliminar «${this.title(this.deleting())}» de tu historial? Dejará de estar disponible en la aplicación. Los archivos descargados o enviados previamente seguirán existiendo.`);
   private readonly api = inject(PlanillaApi);
-  readonly orderedEntries = computed(() => [...this.entries()].sort(
-    (a, b) => Date.parse(b.confirmadaUtc) - Date.parse(a.confirmadaUtc) || b.id - a.id,
-  ));
+  readonly search = signal('');
+  readonly selectedWeek = signal('');
+  readonly weeks = computed(() => groupTrainingWeeks(this.entries()));
+  readonly filtersLocked = computed(() => this.saving() || this.editingId() !== null);
+  readonly hasFilters = computed(() => this.search().trim().length > 0 || this.selectedWeek() !== '');
+  private readonly expandedWeeks = signal<Record<string, boolean>>({});
+  readonly visibleWeeks = computed(() => {
+    const terms = normalizeHistorySearch(this.search()).split(/\s+/).filter(Boolean);
+    return this.weeks()
+      .filter(week => !this.selectedWeek() || week.key === this.selectedWeek())
+      .map(week => ({ ...week, entries: week.entries.filter(entry => {
+        const text = normalizeHistorySearch(`${this.title(entry)} #${entry.id}`);
+        return terms.every(term => text.includes(term));
+      }) }))
+      .filter(week => week.entries.length > 0);
+  });
+  readonly resultCount = computed(() => this.visibleWeeks().reduce((total, week) => total + week.entries.length, 0));
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('historyDialog');
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('historyTrigger');
   private readonly document = inject(DOCUMENT);
   private scrollPosition: { left: number; top: number } | null = null;
 
   constructor() {
+    effect(() => {
+      const selected = this.selectedWeek();
+      if (selected && !this.weeks().some(week => week.key === selected)) this.selectedWeek.set('');
+    });
     effect(() => {
       const dialog = this.dialog()?.nativeElement;
       if (!dialog) return;
@@ -52,6 +71,35 @@ export class TrainingHistory {
       const dialog = this.dialog()?.nativeElement;
       if (dialog?.open) dialog.close();
     });
+  }
+
+  updateSearch(value: string): void {
+    if (this.filtersLocked()) return;
+    this.search.set(value);
+    this.expandedWeeks.set({});
+  }
+
+  filterWeek(value: string): void {
+    if (this.filtersLocked()) return;
+    this.selectedWeek.set(value);
+    this.expandedWeeks.set({});
+  }
+
+  clearFilters(): void {
+    if (this.filtersLocked()) return;
+    this.search.set('');
+    this.selectedWeek.set('');
+    this.expandedWeeks.set({});
+  }
+
+  weekIsExpanded(key: string): boolean {
+    return this.expandedWeeks()[key] ?? (this.hasFilters() || key === this.weeks()[0]?.key);
+  }
+
+  toggleWeek(key: string): void {
+    if (this.filtersLocked()) return;
+    const expanded = this.weekIsExpanded(key);
+    this.expandedWeeks.update(weeks => ({ ...weeks, [key]: !expanded }));
   }
 
   close(event?: Event): void {
@@ -167,12 +215,12 @@ export class TrainingHistory {
   date(value: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? 'Fecha no disponible'
-      : new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+      : new Intl.DateTimeFormat('es-AR', { timeZone: HISTORY_TIME_ZONE, day: 'numeric', month: 'long', year: 'numeric' }).format(date);
   }
 
   time(value: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? 'Hora no disponible'
-      : new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+      : new Intl.DateTimeFormat('es-AR', { timeZone: HISTORY_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
   }
 }

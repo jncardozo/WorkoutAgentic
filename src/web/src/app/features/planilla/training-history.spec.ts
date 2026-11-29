@@ -100,7 +100,7 @@ describe('Mis entrenamientos', () => {
     await open();
     dialog.querySelector<HTMLButtonElement>('[aria-label="Cambiar nombre de Entrenamiento #4"]')!.click();
     await fixture.whenStable();
-    const input = dialog.querySelector<HTMLInputElement>('input')!;
+    const input = dialog.querySelector<HTMLInputElement>('.name-editor input')!;
     input.value = '  Entrenamiento de piernas  ';
     input.dispatchEvent(new Event('input'));
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -185,6 +185,79 @@ describe('Mis entrenamientos', () => {
     dialog.querySelector<HTMLButtonElement>('.history-close')!.click();
     await fixture.whenStable();
     expect(scrollTop).toBe(180);
+  });
+
+  it('abre solo la semana más reciente y permite consultar una semana anterior', async () => {
+    const prior = { ...older, id: 2, confirmadaUtc: '2026-11-08T12:00:00Z' };
+    fixture.componentRef.setInput('entries', [prior, older, newer]);
+    await open();
+    const toggles = dialog.querySelectorAll<HTMLButtonElement>('.week-toggle');
+    expect([...toggles].map(toggle => toggle.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+    toggles[1].click();
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(3);
+    expect(dialog.querySelector('#history-week-2026-11-02')?.textContent).toContain('Planilla #2');
+  });
+
+  it('busca sin distinguir acentos y combina nombre con semana, conservando el contador total', async () => {
+    const prior = { ...older, id: 2, name: 'Espalda y bíceps', confirmadaUtc: '2026-11-08T12:00:00Z' };
+    fixture.componentRef.setInput('entries', [prior, { ...newer, name: 'Espalda y bíceps' }, older]);
+    await open();
+    const search = dialog.querySelector<HTMLInputElement>('#history-search')!;
+    search.value = '  BICEPS espalda ';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+    expect(dialog.querySelector('.filter-status')?.textContent).toContain('2 de 3 entrenamientos');
+    expect(trigger.querySelector('.history-count')?.textContent).toContain('3');
+    const select = dialog.querySelector<HTMLSelectElement>('#history-week')!;
+    select.value = '2026-11-02';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(1);
+    expect(dialog.querySelector('.history-entry')?.textContent).toContain('Planilla #2');
+    const selected = vi.fn();
+    fixture.componentInstance.selected.subscribe(selected);
+    dialog.querySelector<HTMLButtonElement>('.history-entry')!.click();
+    expect(selected).toHaveBeenCalledExactlyOnceWith(prior);
+  });
+
+  it('permite buscar por número, informa ausencia de resultados y limpia los filtros', async () => {
+    await open();
+    fixture.componentInstance.updateSearch('#4');
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(1);
+    fixture.componentInstance.updateSearch('inexistente');
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(0);
+    expect(dialog.textContent).toContain('No encontramos entrenamientos');
+    dialog.querySelector<HTMLButtonElement>('.filter-status button')!.click();
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+    expect(fixture.componentInstance.search()).toBe('');
+  });
+
+  it('protege el borrador del nombre al filtrar o plegar y recupera una semana eliminada', async () => {
+    await open();
+    const component = fixture.componentInstance;
+    component.editName(newer);
+    component.draftName.set('Nombre pendiente');
+    component.updateSearch('otro');
+    component.filterWeek('2026-11-02');
+    component.toggleWeek('2026-11-16');
+    await fixture.whenStable();
+    expect(component.search()).toBe('');
+    expect(component.selectedWeek()).toBe('');
+    expect(component.weekIsExpanded('2026-11-16')).toBe(true);
+    expect(component.draftName()).toBe('Nombre pendiente');
+    expect(dialog.querySelector<HTMLInputElement>('#history-search')?.disabled).toBe(true);
+    component.cancelRename();
+    component.filterWeek('2026-11-16');
+    fixture.componentRef.setInput('entries', [{ ...older, confirmadaUtc: '2026-11-08T12:00:00Z' }]);
+    await fixture.whenStable();
+    expect(component.selectedWeek()).toBe('');
+    expect(dialog.querySelector('.history-entry')?.textContent).toContain('Planilla #3');
   });
 
   it('distingue carga, error con reintento y lista vacía sin anunciar datos incorrectos', async () => {
