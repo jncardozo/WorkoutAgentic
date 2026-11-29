@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Observable } from 'rxjs';
+import { BackExit } from '../../core/back-exit';
 import {
   ComandoEdicionFila,
   ComandoNuevaFila,
@@ -148,6 +149,26 @@ export class PlanillaPage {
   }
 
   canLeave(): Promise<boolean> { return (this.trainingEditor() ?? this.mobileTrainingEditor())?.requestLeave() ?? Promise.resolve(true); }
+
+  private consumeBack(): boolean {
+    if (this.dictado.escuchando()) { this.dictado.detener(); return true; }
+    if (this.trainingEditorOpen()) { void this.trainingEditor()?.cancel(); return true; }
+    if (this.vistaPrevia()) { this.cerrarPrevisualizacion(); return true; }
+    if (this.pantallaReportes()) { this.cerrarReportes(); return true; }
+    return false;
+  }
+
+  private canExit(): boolean {
+    if (this.mobileLocked() || this.filaEditandoId() !== null || this.altaAbierta()) {
+      this.mostrarToast('Guardá o cancelá los cambios antes de salir.', true);
+      return false;
+    }
+    if (this.accionEnCurso() || this.capturaEnCurso() || this.exportacionEnCurso()) {
+      this.mostrarToast('Esperá a que termine la operación antes de salir.', true);
+      return false;
+    }
+    return true;
+  }
   private readonly entradaCaptura = viewChild<ElementRef<HTMLTextAreaElement>>('entradaCaptura');
 
   readonly cargando = signal(true);
@@ -267,6 +288,8 @@ export class PlanillaPage {
   private encuesta: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
+    const disconnectBackExit = inject(BackExit).connect({ consumeBack: () => this.consumeBack(), canExit: () => this.canExit() });
+    inject(DestroyRef).onDestroy(disconnectBackExit);
     const onMobileChange = (event: MediaQueryListEvent) => this.mobileLayout.set(event.matches);
     this.mobileMedia?.addEventListener('change', onMobileChange);
     effect(() => {

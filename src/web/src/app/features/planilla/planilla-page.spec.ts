@@ -15,6 +15,7 @@ import {
 } from '../../core/planilla-api';
 import { DictadoVoz, FABRICA_RECONOCEDOR } from './dictado-voz';
 import { PlanillaPage } from './planilla-page';
+import { BackExit } from '../../core/back-exit';
 import { TrainingEditor } from './training-editor';
 import { By } from '@angular/platform-browser';
 
@@ -177,6 +178,32 @@ function escribir(fixture: ComponentFixture<PlanillaPage>, selector: string, val
 }
 
 describe('PlanillaPage', () => {
+  it('Atrás vuelve de reportes y protege los cambios y envíos antes de ofrecer salir', async () => {
+    let actions!: Parameters<BackExit['connect']>[0];
+    vi.spyOn(BackExit.prototype, 'connect').mockImplementation(value => { actions = value; return () => undefined; });
+    const fixture = await montar(stubPlanilla(respuesta(sesion())));
+    const page = fixture.componentInstance;
+    expect(actions.canExit()).toBe(true);
+    const stopDictation = vi.spyOn(page.dictado, 'detener');
+    page.dictado.escuchando.set(true);
+    expect(actions.consumeBack()).toBe(true);
+    expect(stopDictation).toHaveBeenCalledOnce();
+    page.dictado.escuchando.set(false);
+    page.vistaPrevia.set('pdf');
+    expect(actions.consumeBack()).toBe(true);
+    expect(page.vistaPrevia()).toBeNull();
+    page.pantallaReportes.set('seleccion');
+    expect(actions.consumeBack()).toBe(true);
+    expect(page.pantallaReportes()).toBeNull();
+    page.mobileDirty.set(true);
+    expect(actions.canExit()).toBe(false);
+    expect(page.toast()?.texto).toContain('Guardá o cancelá');
+    page.mobileDirty.set(false);
+    page.accionEnCurso.set(true);
+    expect(actions.canExit()).toBe(false);
+    expect(page.toast()?.texto).toContain('termine la operación');
+  });
+
   async function mobileSetup() {
     const stub = stubPlanilla(respuesta(sesion()));
     const fixture = await montar(stub);

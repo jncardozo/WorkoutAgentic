@@ -4,7 +4,7 @@
     <span class="marca-nombre sr-solo">WorkoutAgentic</span>
   </a>
   @if (auth.account(); as account) {
-    <details #accountMenu class="account-menu">
+    <details #accountMenu class="account-menu" data-back-dismiss>
       <summary class="account-trigger" aria-label="Mi cuenta">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="12" cy="8" r="3.5" />
@@ -35,3 +35,6 @@
   @if (logoutError()) { <p role="alert">{{ logoutError() }}</p> }
   <router-outlet />
 </main>
+@if (backExit.promptVisible()) {
+  <div class="exit-toast" role="status" aria-live="polite">Tocá otra vez para salir</div>
+}

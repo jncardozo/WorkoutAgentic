@@ -1,6 +1,7 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { AuthApi, signOut } from './core/auth-api';
+import { BackExit } from './core/back-exit';
 import { PwaInstall } from './shared/pwa-install/pwa-install';
 
 @Component({
@@ -14,6 +15,7 @@ import { PwaInstall } from './shared/pwa-install/pwa-install';
   },
 })
 export class App {
+  readonly backExit = inject(BackExit);
   readonly auth = inject(AuthApi);
   private readonly router = inject(Router);
   readonly signingOut = signal(false);

@@ -70,6 +70,8 @@
 .account-logout svg { color: var(--acento); }
 .account-logout:hover:not(:disabled) { background: var(--panel-2-hover); border-color: var(--acento); }
 .account-logout:disabled { opacity: .5; cursor: wait; }
+.exit-toast { position: fixed; z-index: 60; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 12px 18px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-raised); box-shadow: var(--glass-shadow); color: var(--texto-fuerte); font-size: 14px; text-align: center; pointer-events: none; }
+@media print { .exit-toast { display: none; } }
 
 /* Encabezado flotante; el menú conserva su posición y comportamiento. */
 .cabeza {
