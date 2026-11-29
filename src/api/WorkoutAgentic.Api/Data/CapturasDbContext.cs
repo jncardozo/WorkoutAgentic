@@ -25,6 +25,7 @@ public class CapturasDbContext(DbContextOptions<CapturasDbContext> options) : Id
     public DbSet<PlanillaConfirmada> PlanillasConfirmadas => Set<PlanillaConfirmada>();
 
     public DbSet<PlanillaFila> PlanillasFilas => Set<PlanillaFila>();
+    public DbSet<StudentExerciseGroup> StudentExerciseGroups => Set<StudentExerciseGroup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

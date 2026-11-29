@@ -1,11 +1,17 @@
 import { PlanillaConfirmadaVista } from '../../core/planilla-api';
-import { groupTrainingWeeks } from './training-history-weeks';
+import { groupTrainingWeeks, historyDateKey } from './training-history-weeks';
 
 const entry = (id: number, confirmadaUtc: string): PlanillaConfirmadaVista => ({
   id, confirmadaUtc, alumnoId: 1, sesionId: id, filas: [],
 });
 
 describe('Semanas del historial', () => {
+  it('identifica el día argentino sin usar el día UTC ni inventar fechas inválidas', () => {
+    expect(historyDateKey('2026-11-20T02:59:59Z')).toBe('2026-11-19');
+    expect(historyDateKey('2026-11-20T03:00:00Z')).toBe('2026-11-20');
+    expect(historyDateKey('invalid')).toBeNull();
+  });
+
   it('separa domingo y lunes según Argentina, aunque ambas confirmaciones sean lunes UTC', () => {
     const sunday = entry(1, '2026-11-30T02:59:59Z');
     const monday = entry(2, '2026-11-30T03:00:00Z');

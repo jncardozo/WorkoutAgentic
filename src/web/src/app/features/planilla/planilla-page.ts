@@ -33,6 +33,7 @@ import { TrainingHistory } from './training-history';
 import { ReportEmail } from './report-email';
 import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
 import { DictadoVoz } from './dictado-voz';
+import { WeeklyReport } from './weekly-report';
 import { ReportePreview, FormatoVistaPrevia } from './reporte-preview';
 import { ReporteWorkspace, ModoReporte } from './reporte-workspace';
 
@@ -65,11 +66,28 @@ const INTERVALO_ENCUESTA_MS = 10_000;
 @Component({
   selector: 'app-planilla-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ReportePreview, ReporteWorkspace, TrainingEditor, TrainingProgress, CommandExample, TrainingHistory, ReportEmail, ConfirmationDialog],
+  imports: [DatePipe, ReportePreview, ReporteWorkspace, TrainingEditor, TrainingProgress, CommandExample, TrainingHistory, ReportEmail, ConfirmationDialog, WeeklyReport],
   templateUrl: './planilla-page.html',
   styleUrl: './planilla-page.scss',
 })
 export class PlanillaPage {
+  readonly weeklyReportWeek = signal<string | null>(null);
+
+  openWeeklyReport(week: string): void {
+    if (this.mobileLocked()) {
+      this.mostrarToast('Guardá o cancelá los cambios de tus series antes de abrir el reporte semanal.', true);
+      this.historialAbierto.set(true);
+      return;
+    }
+    this.dictado.cancelar();
+    this.historialAbierto.set(false);
+    this.weeklyReportWeek.set(week);
+  }
+
+  closeWeeklyReport(): void {
+    this.weeklyReportWeek.set(null);
+    this.historialAbierto.set(true);
+  }
   private readonly planillaApi = inject(PlanillaApi);
   readonly dictado = inject(DictadoVoz);
 

@@ -12,7 +12,7 @@ internal sealed record PlanillaArchivo(byte[] Contenido, string Nombre, string T
 
 internal sealed record ResumenReporte(int Series, decimal? VolumenKgReps, decimal? CargaMaximaKg);
 
-internal static class PlanillaArchivoFactory
+internal static partial class PlanillaArchivoFactory
 {
     private const string SpreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     internal const string TipoExcel = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -428,6 +428,11 @@ internal static class PlanillaArchivoFactory
         if (paginas.Length == 0) paginas = [[]];
         var resumen = Resumir(planilla);
         var contenidos = paginas.Select((pagina, indice) => ContenidoPaginaPdf(planilla, resumen, pagina, indice + 1, paginas.Length)).ToArray();
+        return BuildPdf(contenidos);
+    }
+
+    private static byte[] BuildPdf(byte[][] contenidos)
+    {
         var objetos = new List<byte[]>
         {
             Array.Empty<byte>(),
@@ -444,7 +449,7 @@ internal static class PlanillaArchivoFactory
             objetos.Add(Ascii($"<< /Length {contenido.Length.ToString(CultureInfo.InvariantCulture)} >>\nstream\n{Encoding.ASCII.GetString(contenido)}\nendstream"));
         }
         objetos[0] = Ascii("<< /Type /Catalog /Pages 2 0 R >>");
-        objetos[1] = Ascii($"<< /Type /Pages /Kids [{string.Join(' ', idsPagina.Select(id => $"{id} 0 R"))}] /Count {paginas.Length.ToString(CultureInfo.InvariantCulture)} >>");
+        objetos[1] = Ascii($"<< /Type /Pages /Kids [{string.Join(' ', idsPagina.Select(id => $"{id} 0 R"))}] /Count {contenidos.Length.ToString(CultureInfo.InvariantCulture)} >>");
 
         using var salida = new MemoryStream();
         Escribir(salida, Ascii("%PDF-1.4\n"));

@@ -1,0 +1,47 @@
+:host { display: contents; }
+dialog { box-sizing: border-box; position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--texto); font-family: var(--tipografia-texto); overflow-y: auto; }
+.weekly-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px max(20px, calc((100% - 1000px) / 2)); border-bottom: 1px solid var(--borde); background: var(--panel); }
+h1 { margin: 4px 0; font-size: 26px; letter-spacing: -.035em; }
+h2 { margin: 0 0 14px; font-size: 18px; }
+h3 { margin: 0; font-size: 15px; }
+.weekly-header p { margin: 0; color: var(--texto-2); font-size: 13px; }
+.weekly-header .eyebrow { color: var(--acento-suave); font-size: 10px; letter-spacing: .1em; }
+main { box-sizing: border-box; width: min(100%, 1040px); margin: auto; padding: 24px 20px max(32px, env(safe-area-inset-bottom)); }
+button, input { font: inherit; }
+button { min-height: 44px; padding: 10px 14px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--acento-suave); outline-offset: 3px; }
+.primary { border: 1px solid var(--acento); background: var(--acento); color: var(--texto-invertido); }
+.secondary { border: 1px solid var(--borde-fuerte); background: var(--panel-2); color: var(--texto); }
+.text-button { padding: 8px 4px; border: 0; color: var(--acento-suave); background: transparent; }
+.summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.summary > div { padding: 18px; border: 1px solid var(--borde); border-radius: 12px; background: var(--panel); }
+.summary strong { display: block; margin-bottom: 6px; color: var(--texto-fuerte); font-size: 28px; }
+.summary span, .hint { color: var(--texto-2); font-size: 12px; line-height: 1.6; }
+.hint { margin: 10px 0 18px; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.email-panel, .group-panel { margin-top: 20px; padding: 18px; border: 1px solid var(--borde-fuerte); border-radius: 12px; background: var(--panel); }
+form { display: grid; gap: 10px; max-width: 600px; }
+label { font-size: 13px; color: var(--texto-2); }
+input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 12px; border: 1px solid var(--borde-fuerte); border-radius: 10px; background: var(--panel-inset); color: var(--texto); }
+.trainings { display: grid; gap: 14px; margin-top: 24px; }
+.training { border: 1px solid var(--borde-fuerte); border-radius: 14px; background: var(--panel); }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary strong { color: var(--texto-fuerte); font-size: 16px; }
+summary small { display: block; margin-top: 6px; color: var(--texto-2); font-size: 12px; }
+.chevron { font-size: 22px; color: var(--acento-suave); }
+details[open] > summary .chevron { transform: rotate(180deg); }
+.training-detail { padding: 0 18px 18px; }
+.exercise { padding-top: 14px; border-top: 1px solid var(--borde); }
+.exercise + .exercise { margin-top: 18px; }
+.exercise-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.exercise-header h3 { overflow-wrap: anywhere; }
+.exercise-header button { flex-shrink: 0; }
+.muscle-group { margin: 4px 0 12px; color: var(--texto-2); font-size: 12px; }
+ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+li { padding: 12px; border-radius: 8px; background: var(--panel-inset); }
+.series { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; }
+.note { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto-2); font-size: 12px; line-height: 1.6; }
+.error { color: var(--peligro-suave); } .success, .badge { color: var(--acento-suave); } .incomplete { color: #f5c466; font-size: 12px; }
+@media (max-width: 640px) { .weekly-header { align-items: flex-start; flex-direction: column; padding: 14px 16px; } h1 { font-size: 23px; } main { padding: 18px 12px 32px; } .summary > div { padding: 12px; } .summary strong { font-size: 24px; } .summary span { font-size: 11px; } .exercise-header { flex-wrap: wrap; } }

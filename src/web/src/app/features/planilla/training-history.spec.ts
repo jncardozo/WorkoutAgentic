@@ -55,6 +55,13 @@ describe('Mis entrenamientos', () => {
     expect(dialog.open).toBe(true);
   }
 
+  async function setFilter(selector: string, value: string) {
+    const control = dialog.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+    control.value = value;
+    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+    await fixture.whenStable();
+  }
+
   it('muestra el conteo real y ordena por fecha sin modificar la entrada', async () => {
     expect(trigger.textContent).toContain('2');
     const rows = [...dialog.querySelectorAll('.history-entry')];
@@ -200,6 +207,17 @@ describe('Mis entrenamientos', () => {
     expect(dialog.querySelector('#history-week-2026-11-02')?.textContent).toContain('Planilla #2');
   });
 
+  it('abre el reporte de la semana completa aunque la búsqueda reduzca la lista', async () => {
+    const selected = vi.fn(); fixture.componentInstance.weeklyReport.subscribe(selected);
+    await open();
+    fixture.componentInstance.updateSearch('#4');
+    await fixture.whenStable();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(1);
+    dialog.querySelector<HTMLButtonElement>('.weekly-report-link')!.click();
+    expect(selected).toHaveBeenCalledExactlyOnceWith('2026-11-16');
+    expect(dialog.open).toBe(false);
+  });
+
   it('busca sin distinguir acentos y combina nombre con semana, conservando el contador total', async () => {
     const prior = { ...older, id: 2, name: 'Espalda y bíceps', confirmadaUtc: '2026-11-08T12:00:00Z' };
     fixture.componentRef.setInput('entries', [prior, { ...newer, name: 'Espalda y bíceps' }, older]);
@@ -223,9 +241,11 @@ describe('Mis entrenamientos', () => {
     expect(selected).toHaveBeenCalledExactlyOnceWith(prior);
   });
 
-  it('permite buscar por número, informa ausencia de resultados y limpia los filtros', async () => {
+  it('busca por nombre, informa ausencia de resultados y limpia los filtros', async () => {
+    fixture.componentRef.setInput('entries', [{ ...older, name: 'Espalda' }, { ...newer, name: 'Piernas' }]);
     await open();
-    fixture.componentInstance.updateSearch('#4');
+    expect(dialog.querySelector('#history-search')?.getAttribute('placeholder')).toBe('Nombre del entrenamiento');
+    fixture.componentInstance.updateSearch('Piernas');
     await fixture.whenStable();
     expect(dialog.querySelectorAll('.history-entry')).toHaveLength(1);
     fixture.componentInstance.updateSearch('inexistente');
@@ -236,6 +256,94 @@ describe('Mis entrenamientos', () => {
     await fixture.whenStable();
     expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
     expect(fixture.componentInstance.search()).toBe('');
+  });
+
+  it('distingue nombres repetidos por día puntual e incluye todas las horas de Argentina', async () => {
+    const plans = ['2026-11-19T02:59:59Z', '2026-11-19T03:00:00Z', '2026-11-20T02:59:59Z',
+      '2026-11-20T03:00:00Z', '2026-11-12T15:00:00Z'].map((confirmadaUtc, index) => ({
+      ...newer, id: 10 + index, name: 'Entrenamiento de piernas', confirmadaUtc,
+    }));
+    fixture.componentRef.setInput('entries', plans);
+    await open();
+    await setFilter('#history-search', 'piernas');
+    await setFilter('#history-date-mode', 'day');
+    await setFilter('#history-date-from', '2026-11-19');
+    const rows = [...dialog.querySelectorAll('.history-entry')];
+    expect(rows).toHaveLength(2);
+    expect(rows.map(row => row.textContent)).toEqual([
+      expect.stringContaining('Planilla #12'), expect.stringContaining('Planilla #11'),
+    ]);
+    expect(dialog.querySelector('.filter-status')?.textContent).toContain('2 de 5 entrenamientos');
+    expect(fixture.componentInstance.entries()).toBe(plans);
+  });
+
+  it('combina rangos inclusivos con nombre y semana y admite un solo extremo', async () => {
+    const plans = ['2026-11-08', '2026-11-18', '2026-11-19', '2026-11-26'].map((day, index) => ({
+      ...newer, id: index + 10, name: 'Entrenamiento de piernas', confirmadaUtc: `${day}T15:00:00Z`,
+    }));
+    fixture.componentRef.setInput('entries', plans);
+    await open();
+    await setFilter('#history-search', 'piernas');
+    await setFilter('#history-date-mode', 'range');
+    await setFilter('#history-date-from', '2026-11-18');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(3);
+    await setFilter('#history-date-to', '2026-11-26');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(3);
+    await setFilter('#history-week', '2026-11-16');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+    await setFilter('#history-week', '');
+    await setFilter('#history-date-from', '');
+    await setFilter('#history-date-to', '2026-11-18');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+  });
+
+  it('informa rangos invertidos, permite corregirlos y restablece todos los filtros', async () => {
+    await open();
+    await setFilter('#history-date-mode', 'range');
+    await setFilter('#history-date-from', '2026-11-20');
+    await setFilter('#history-date-to', '2026-11-18');
+    expect(dialog.querySelector('#history-date-error')?.textContent).toContain('anterior o igual');
+    expect(dialog.querySelector('#history-date-from')?.getAttribute('aria-invalid')).toBe('true');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(0);
+    expect(dialog.textContent).not.toContain('No encontramos entrenamientos');
+    await setFilter('#history-date-from', '2026-11-18');
+    await setFilter('#history-date-to', '2026-11-19');
+    expect(dialog.querySelector('#history-date-error')).toBeNull();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+    await setFilter('#history-week', '2026-11-16');
+    await setFilter('#history-search', 'Entrenamiento');
+    dialog.querySelector<HTMLButtonElement>('.filter-status button')!.click();
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    expect([component.search(), component.selectedWeek(), component.dateFrom(), component.dateTo()]).toEqual(['', '', '', '']);
+    expect(component.dateMode()).toBe('all');
+    expect(dialog.querySelector('#history-date-from')).toBeNull();
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+  });
+
+  it('limpia fechas al cambiar de modo y protege los filtros de fecha durante edición y guardado', async () => {
+    await open();
+    await setFilter('#history-date-mode', 'range');
+    await setFilter('#history-date-from', '2026-11-18');
+    await setFilter('#history-date-to', '2026-11-19');
+    await setFilter('#history-date-mode', 'day');
+    const component = fixture.componentInstance;
+    expect([component.dateFrom(), component.dateTo()]).toEqual(['', '']);
+    await setFilter('#history-date-from', '2026-11-19');
+    component.editName(newer);
+    component.changeDateMode('all');
+    component.filterDate('from', '2026-11-18');
+    component.clearFilters();
+    await fixture.whenStable();
+    expect(component.dateMode()).toBe('day');
+    expect(component.dateFrom()).toBe('2026-11-19');
+    expect(dialog.querySelector<HTMLInputElement>('#history-date-from')?.disabled).toBe(true);
+    component.cancelRename();
+    component.saving.set(true);
+    component.changeDateMode('all');
+    component.filterDate('from', '2026-11-18');
+    expect(component.dateMode()).toBe('day');
+    expect(component.dateFrom()).toBe('2026-11-19');
   });
 
   it('protege el borrador del nombre al filtrar o plegar y recupera una semana eliminada', async () => {

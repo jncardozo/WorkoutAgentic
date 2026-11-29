@@ -308,6 +308,22 @@ describe('PlanillaPage', () => {
     expect(stub.capturarTexto).not.toHaveBeenCalled();
   });
 
+  it('abrir y cerrar el reporte semanal conserva la captura y regresa al historial', async () => {
+    const stub = stubPlanilla(respuesta(sesion()));
+    const fixture = await montar(stub);
+    const page = fixture.componentInstance;
+    page.borradorCaptura.set('Texto pendiente');
+    const session = page.sesion();
+    page.openWeeklyReport('2026-11-23');
+    expect(page.weeklyReportWeek()).toBe('2026-11-23');
+    expect(page.historialAbierto()).toBe(false);
+    page.closeWeeklyReport();
+    expect(page.historialAbierto()).toBe(true);
+    expect(page.borradorCaptura()).toBe('Texto pendiente');
+    expect(page.sesion()).toBe(session);
+    expect(stub.capturarTexto).not.toHaveBeenCalled();
+  });
+
   it('la ayuda del comando no reemplaza el borrador ni envía una captura', async () => {
     const stub = stubPlanilla(respuesta(sesion()));
     const fixture = await montar(stub);

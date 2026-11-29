@@ -15,6 +15,14 @@ const weekRange = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric',
 });
 
+export function historyDateKey(value: string): string | null {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = localDay.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 function weekOf(value: string): Omit<TrainingWeek, 'entries'> {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return { key: 'unknown', label: 'Fecha no disponible' };

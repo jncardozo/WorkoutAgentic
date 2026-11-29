@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { PlanillaApi, PlanillaConfirmadaVista, fallaDe } from '../../core/planilla-api';
 import { DOCUMENT } from '@angular/common';
 import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
-import { groupTrainingWeeks, HISTORY_TIME_ZONE, normalizeHistorySearch } from './training-history-weeks';
+import { groupTrainingWeeks, historyDateKey, HISTORY_TIME_ZONE, normalizeHistorySearch } from './training-history-weeks';
 
 @Component({
   selector: 'app-training-history',
@@ -22,6 +22,7 @@ export class TrainingHistory {
   readonly retry = output<void>();
   readonly renamed = output<PlanillaConfirmadaVista>();
   readonly removed = output<number>();
+  readonly weeklyReport = output<string>();
   readonly editingId = signal<number | null>(null);
   readonly draftName = signal('');
   readonly deleting = signal<PlanillaConfirmadaVista | null>(null);
@@ -31,17 +32,27 @@ export class TrainingHistory {
   private readonly api = inject(PlanillaApi);
   readonly search = signal('');
   readonly selectedWeek = signal('');
+  readonly dateMode = signal<'all' | 'day' | 'range'>('all');
+  readonly dateFrom = signal('');
+  readonly dateTo = signal('');
+  readonly dateRangeError = computed(() => this.dateMode() === 'range' && this.dateFrom() && this.dateTo() && this.dateFrom() > this.dateTo()
+    ? 'La fecha «Desde» debe ser anterior o igual a la fecha «Hasta».' : null);
   readonly weeks = computed(() => groupTrainingWeeks(this.entries()));
   readonly filtersLocked = computed(() => this.saving() || this.editingId() !== null);
-  readonly hasFilters = computed(() => this.search().trim().length > 0 || this.selectedWeek() !== '');
+  readonly hasFilters = computed(() => this.search().trim().length > 0 || this.selectedWeek() !== '' || this.dateFrom() !== '' || this.dateTo() !== '');
   private readonly expandedWeeks = signal<Record<string, boolean>>({});
   readonly visibleWeeks = computed(() => {
+    if (this.dateRangeError()) return [];
     const terms = normalizeHistorySearch(this.search()).split(/\s+/).filter(Boolean);
+    const from = this.dateMode() === 'all' ? '' : this.dateFrom();
+    const to = this.dateMode() === 'day' ? from : this.dateMode() === 'range' ? this.dateTo() : '';
     return this.weeks()
       .filter(week => !this.selectedWeek() || week.key === this.selectedWeek())
       .map(week => ({ ...week, entries: week.entries.filter(entry => {
-        const text = normalizeHistorySearch(`${this.title(entry)} #${entry.id}`);
-        return terms.every(term => text.includes(term));
+        const text = normalizeHistorySearch(this.title(entry));
+        const day = from || to ? historyDateKey(entry.confirmadaUtc) : null;
+        return terms.every(term => text.includes(term))
+          && (!(from || to) || (day !== null && (!from || day >= from) && (!to || day <= to)));
       }) }))
       .filter(week => week.entries.length > 0);
   });
@@ -85,10 +96,27 @@ export class TrainingHistory {
     this.expandedWeeks.set({});
   }
 
+  changeDateMode(value: string): void {
+    if (this.filtersLocked() || (value !== 'all' && value !== 'day' && value !== 'range')) return;
+    this.dateMode.set(value);
+    this.dateFrom.set('');
+    this.dateTo.set('');
+    this.expandedWeeks.set({});
+  }
+
+  filterDate(bound: 'from' | 'to', value: string): void {
+    if (this.filtersLocked()) return;
+    (bound === 'from' ? this.dateFrom : this.dateTo).set(value);
+    this.expandedWeeks.set({});
+  }
+
   clearFilters(): void {
     if (this.filtersLocked()) return;
     this.search.set('');
     this.selectedWeek.set('');
+    this.dateMode.set('all');
+    this.dateFrom.set('');
+    this.dateTo.set('');
     this.expandedWeeks.set({});
   }
 
@@ -100,6 +128,12 @@ export class TrainingHistory {
     if (this.filtersLocked()) return;
     const expanded = this.weekIsExpanded(key);
     this.expandedWeeks.update(weeks => ({ ...weeks, [key]: !expanded }));
+  }
+
+  openWeeklyReport(key: string): void {
+    if (this.filtersLocked() || key === 'unknown') return;
+    this.close();
+    this.weeklyReport.emit(key);
   }
 
   close(event?: Event): void {

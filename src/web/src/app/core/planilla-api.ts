@@ -130,6 +130,10 @@ export interface OneRepMaxProgressView {
   description: string;
 }
 
+export interface WeeklyExerciseView { name: string; muscleGroup: string | null; rows: FilaConfirmadaVista[] }
+export interface WeeklyTrainingView { id: number; name: string; confirmedUtc: string; exercises: WeeklyExerciseView[] }
+export interface WeeklyReportView { weekStart: string; weekEnd: string; trainings: WeeklyTrainingView[] }
+
 export type FormatoPlanillaExportable = 'excel' | 'pdf';
 
 export interface RespuestaEnviarPlanillaCorreo {
@@ -191,6 +195,22 @@ export class PlanillaApi {
 
   deleteTraining(planillaId: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/confirmadas/${planillaId}`);
+  }
+
+  weeklyReport(studentId: number, weekStart: string): Observable<WeeklyReportView> {
+    return this.http.get<WeeklyReportView>(`${this.baseUrl}/semanal/${studentId}/${weekStart}`);
+  }
+
+  downloadWeeklyReport(studentId: number, weekStart: string): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/semanal/${studentId}/${weekStart}/pdf`, { responseType: 'blob' });
+  }
+
+  emailWeeklyReport(studentId: number, weekStart: string, correo: string): Observable<RespuestaEnviarPlanillaCorreo> {
+    return this.http.post<RespuestaEnviarPlanillaCorreo>(`${this.baseUrl}/semanal/${studentId}/${weekStart}/correo`, { correo });
+  }
+
+  saveExerciseGroup(studentId: number, exercise: string, muscleGroup: string | null): Observable<{ exercise: string; muscleGroup: string | null }> {
+    return this.http.put<{ exercise: string; muscleGroup: string | null }>(`${this.baseUrl}/grupos-musculares/${studentId}`, { exercise, muscleGroup });
   }
 
   /** Texto escrito o reconocido por voz en el navegador. */

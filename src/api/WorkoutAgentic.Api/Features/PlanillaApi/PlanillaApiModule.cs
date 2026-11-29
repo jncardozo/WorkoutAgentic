@@ -14,6 +14,7 @@ internal static class PlanillaApiModule
         services.AddScoped<IPlanillaConsulta, PlanillaConsulta>();
         services.AddScoped<IPlanillaMutaciones, PlanillaMutaciones>();
         services.AddScoped<TrainingHistoryChanges>();
+        services.AddScoped<WeeklyReports>();
         services.AddOptions<CorreoSmtpOptions>().BindConfiguration(CorreoSmtpOptions.SectionName);
         services.AddOptions<EmailDeliveryOptions>().BindConfiguration(EmailDeliveryOptions.SectionName);
         services.AddHttpClient(EmailDeliverySender.ClientName)
@@ -27,6 +28,7 @@ internal static class PlanillaApiModule
     {
         var group = endpoints.MapGroup("/api/planillas").WithTags("Planillas")
             .RequireAuthorization().AddEndpointFilter<StudentAccessFilter>();
+        WeeklyReports.Map(group);
 
         group.MapGet("/correo/estado", (EmailDeliverySender sender) => Results.Ok(new { configured = sender.IsConfigured }))
             .WithName("GetEmailConfigurationStatus")

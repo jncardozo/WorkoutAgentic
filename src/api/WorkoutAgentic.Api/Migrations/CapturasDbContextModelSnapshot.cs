@@ -421,6 +421,24 @@ namespace WorkoutAgentic.Api.Migrations
                     b.ToTable("SesionCaptura", (string)null);
                 });
 
+            modelBuilder.Entity("WorkoutAgentic.Api.Data.Entities.StudentExerciseGroup", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExerciseKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MuscleGroup")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("StudentId", "ExerciseKey");
+
+                    b.ToTable("StudentExerciseGroup", (string)null);
+                });
+
             modelBuilder.Entity("WorkoutAgentic.Api.Features.Auth.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -663,6 +681,15 @@ namespace WorkoutAgentic.Api.Migrations
                     b.Navigation("Alumno");
 
                     b.Navigation("EjercicioActivo");
+                });
+
+            modelBuilder.Entity("WorkoutAgentic.Api.Data.Entities.StudentExerciseGroup", b =>
+                {
+                    b.HasOne("WorkoutAgentic.Api.Data.Entities.Alumno", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("WorkoutAgentic.Api.Features.Auth.ApplicationUser", b =>

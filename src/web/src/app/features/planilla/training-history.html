@@ -24,15 +24,40 @@
     @if (!loading() && !error() && entries().length) {
       <div class="history-filters" role="search" aria-label="Buscar entrenamientos">
         <label for="history-search">Buscar entrenamiento</label>
-        <input id="history-search" type="search" placeholder="Nombre o número de planilla" autocomplete="off"
+        <input id="history-search" type="search" placeholder="Nombre del entrenamiento" autocomplete="off"
           [value]="search()" [disabled]="filtersLocked()" (input)="updateSearch($any($event.target).value)" />
         <label for="history-week">Semana de confirmación</label>
         <select id="history-week" [value]="selectedWeek()" [disabled]="filtersLocked()" (change)="filterWeek($any($event.target).value)">
           <option value="">Todas las semanas</option>
           @for (week of weeks(); track week.key) { <option [value]="week.key">{{ week.label }}</option> }
         </select>
+        <label for="history-date-mode">Fecha de confirmación</label>
+        <select id="history-date-mode" [value]="dateMode()" [disabled]="filtersLocked()" (change)="changeDateMode($any($event.target).value)">
+          <option value="all">Cualquier fecha</option>
+          <option value="day">Día puntual</option>
+          <option value="range">Rango de días</option>
+        </select>
+        @if (dateMode() !== 'all') {
+          <div class="date-fields" [class.date-range]="dateMode() === 'range'">
+            <div>
+              <label for="history-date-from">{{ dateMode() === 'day' ? 'Día' : 'Desde' }}</label>
+              <input id="history-date-from" type="date" [value]="dateFrom()" [disabled]="filtersLocked()"
+                [attr.max]="dateMode() === 'range' && dateTo() ? dateTo() : null" [attr.aria-invalid]="dateRangeError() ? 'true' : null"
+                [attr.aria-describedby]="dateRangeError() ? 'history-date-error' : null" (input)="filterDate('from', $any($event.target).value)" />
+            </div>
+            @if (dateMode() === 'range') {
+              <div>
+                <label for="history-date-to">Hasta</label>
+                <input id="history-date-to" type="date" [value]="dateTo()" [disabled]="filtersLocked()" [attr.min]="dateFrom() || null"
+                  [attr.aria-invalid]="dateRangeError() ? 'true' : null" [attr.aria-describedby]="dateRangeError() ? 'history-date-error' : null"
+                  (input)="filterDate('to', $any($event.target).value)" />
+              </div>
+            }
+          </div>
+        }
+        @if (dateRangeError(); as problem) { <p id="history-date-error" class="history-error date-error" role="alert">{{ problem }}</p> }
         <div class="filter-status">
-          <p role="status">{{ resultCount() }} de {{ entries().length }} entrenamientos</p>
+          <p role="status">{{ dateRangeError() ? 'Corregí las fechas para ver resultados.' : resultCount() + ' de ' + entries().length + ' entrenamientos' }}</p>
           @if (hasFilters()) { <button type="button" [disabled]="filtersLocked()" (click)="clearFilters()">Limpiar filtros</button> }
         </div>
       </div>
@@ -53,6 +78,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
           </h3>
+          @if (week.key !== 'unknown') {
+            <button type="button" class="weekly-report-link" [disabled]="filtersLocked()" (click)="openWeeklyReport(week.key)"
+              [attr.aria-label]="'Ver reporte semanal: ' + week.label">Ver reporte semanal <span aria-hidden="true">↗</span></button>
+          }
           <div [id]="'history-week-' + week.key">
             @if (weekIsExpanded(week.key)) {
               <ul class="history-list" [attr.aria-label]="week.label">
@@ -92,7 +121,9 @@
           </div>
         </section>
       } @empty {
-        <div class="history-state"><h3>No encontramos entrenamientos</h3><p>Probá otro nombre, número de planilla o semana.</p></div>
+        @if (!dateRangeError()) {
+          <div class="history-state"><h3>No encontramos entrenamientos</h3><p>Probá otro nombre, semana o fecha.</p></div>
+        }
       }
     }
   </div>

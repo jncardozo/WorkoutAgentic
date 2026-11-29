@@ -1,0 +1,82 @@
+<dialog #reportDialog class="weekly-report" aria-labelledby="weekly-title" tabindex="-1" (cancel)="close($event)">
+  <header class="weekly-header">
+    <div><p class="eyebrow">TU SEMANA DE ENTRENAMIENTO</p><h1 id="weekly-title">Reporte semanal</h1><p>{{ rangeLabel() }}</p></div>
+    <button type="button" class="secondary" (click)="close()" [disabled]="sending() || savingGroup() || downloading()">Volver al historial</button>
+  </header>
+  <main>
+    @if (loading()) { <p role="status">Preparando tu reporte semanal…</p> }
+    @if (error(); as problem) { <p class="error" role="alert">{{ problem }}</p> }
+    @if (message(); as notice) { <p class="success" role="status">{{ notice }}</p> }
+    @if (!loading() && !report()) { <button type="button" class="secondary" (click)="load()">Volver a intentar</button> }
+    @if (report(); as report) {
+      @if (report.trainings.length) {
+        <section class="summary" aria-label="Resumen de la semana">
+          <div><strong>{{ report.trainings.length }}</strong><span>Entrenamientos</span></div>
+          <div><strong>{{ exerciseCount() }}</strong><span>Ejercicios distintos</span></div>
+          <div><strong>{{ series() }}</strong><span>Series</span></div>
+        </section>
+        <p class="hint">Incluye la semana completa, de lunes a domingo, según la fecha de confirmación en Argentina.</p>
+        <div class="report-actions">
+          <button type="button" class="primary" [disabled]="actionsLocked()" (click)="download()">{{ downloading() ? 'Descargando…' : 'Descargar PDF' }}</button>
+          <button type="button" class="secondary" [disabled]="actionsLocked() || checkingEmail()" (click)="openEmail()">Enviar por email</button>
+        </div>
+        @if (emailOpen()) {
+          <section class="email-panel" aria-label="Enviar reporte semanal por email">
+            <h2>Enviar reporte semanal</h2>
+            @if (checkingEmail()) { <p role="status">Comprobando disponibilidad del correo…</p> }
+            @else if (emailCheckError()) { <p class="error" role="alert">No pudimos comprobar el correo.</p><button class="secondary" type="button" (click)="openEmail()">Reintentar</button> }
+            @else if (configured() === false) { <p role="status">El envío por email no está disponible. Podés descargar el PDF.</p> }
+            @else if (configured()) {
+              <form (submit)="send($event)">
+                <label for="weekly-recipient">Email del destinatario</label>
+                <input #emailInput id="weekly-recipient" type="email" required autocomplete="email" placeholder="nombre@ejemplo.com" [value]="recipient()"
+                  [disabled]="sending()" (input)="recipient.set($any($event.target).value)" />
+                <p class="hint">Se enviará un PDF con todos los entrenamientos de esta semana.</p>
+                <button type="submit" class="primary" [disabled]="actionsLocked()">{{ sending() ? 'Enviando…' : 'Enviar reporte semanal' }}</button>
+              </form>
+            }
+            <button type="button" class="text-button" [disabled]="sending()" (click)="emailOpen.set(false)">Cerrar envío</button>
+          </section>
+        }
+        @if (editor(); as editor) {
+          <section class="group-panel" aria-label="Editar grupo muscular">
+            <h2>{{ editor.exercise }}</h2>
+            <form (submit)="saveGroup($event)">
+              <label for="weekly-muscle-group">Grupo muscular (opcional)</label>
+              <input #groupInput id="weekly-muscle-group" type="text" maxlength="120" placeholder="Ej.: Piernas" [value]="editor.draft"
+                [disabled]="savingGroup()" (input)="updateGroup($any($event.target).value)" />
+              <p class="hint">Esta etiqueta se aplica a este ejercicio en tus reportes semanales. Vacío significa «Sin especificar».</p>
+              <div class="report-actions"><button type="submit" class="primary" [disabled]="savingGroup()">{{ savingGroup() ? 'Guardando…' : 'Guardar grupo' }}</button>
+                <button type="button" class="secondary" [disabled]="savingGroup()" (click)="cancelGroup()">Cancelar</button></div>
+            </form>
+          </section>
+        }
+        <section class="trainings" aria-label="Entrenamientos de la semana">
+          @for (training of report.trainings; track training.id; let first = $first) {
+            <details class="training" [open]="first">
+              <summary><span><strong>{{ training.name }}</strong><small>{{ date(training.confirmedUtc) }} · {{ training.exercises.length }} {{ training.exercises.length === 1 ? 'ejercicio' : 'ejercicios' }}</small><small>Grupos musculares: {{ muscleGroups(training) }}</small></span><span class="chevron" aria-hidden="true">⌄</span></summary>
+              <div class="training-detail">
+                @for (exercise of training.exercises; track exercise.name) {
+                  <article class="exercise">
+                    <div class="exercise-header"><h3>{{ exercise.name }}</h3><button type="button" class="text-button" [disabled]="actionsLocked()" (click)="editGroup(exercise.name, exercise.muscleGroup)"
+                      [attr.aria-label]="'Editar grupo muscular de ' + exercise.name">{{ exercise.muscleGroup ? 'Editar grupo' : 'Asignar grupo' }}</button></div>
+                    <p class="muscle-group">Grupo muscular: <strong>{{ exercise.muscleGroup || 'Sin especificar' }}</strong></p>
+                    <ul>
+                      @for (row of exercise.rows; track row.orden) {
+                        <li><div class="series"><strong>Serie {{ row.nroSerie }} @if (row.isOneRepMax) { <span class="badge">RM</span> }</strong><span>{{ row.reps === null ? 'Reps sin registrar' : row.reps + ' reps' }} · {{ loadLabel(row) }}</span></div>
+                          @if (row.incompleta) { <p class="incomplete">Serie incompleta</p> }
+                          @if (row.comments) { <p class="note"><strong>Comentarios:</strong> {{ row.comments }}</p> }
+                          @if (row.observations) { <p class="note"><strong>Observaciones:</strong> {{ row.observations }}</p> }
+                        </li>
+                      }
+                    </ul>
+                  </article>
+                }
+              </div>
+            </details>
+          }
+        </section>
+      } @else { <p role="status">No hay entrenamientos confirmados en esta semana.</p> }
+    }
+  </main>
+</dialog>

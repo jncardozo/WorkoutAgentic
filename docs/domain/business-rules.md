@@ -135,6 +135,16 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   de envío ni simular un resultado satisfactorio. Comprobar configuración no
   garantiza aceptación del proveedor ni entrega en bandeja de entrada.
 
+- **Reporte semanal (ADR-0064):** cada semana del historial ofrece una vista de
+  todos sus entrenamientos confirmados visibles, con PDF y envío por email.
+  El período completo es lunes a domingo en Argentina, según confirmación, y
+  no se limita por los filtros del historial. Excluye parciales, eliminados y
+  otros alumnos. Las etiquetas opcionales de grupo muscular son declaraciones
+  explícitas del alumno por ejercicio exacto, reutilizables entre sus semanas;
+  faltantes se muestran «Sin especificar». Editarlas modifica solo metadata de
+  reportes semanales, nunca los snapshots ni las exportaciones individuales.
+  Cada generación semanal consulta las confirmaciones y etiquetas vigentes.
+
 ## 3. Alcance de cuentas
 
 - Antes de acceder a capturas o planillas, toda cuenta debe aceptar explícitamente
