@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import type { Routes } from '@angular/router';
-import { AuthApi, requireAccount } from './core/auth-api';
+import { AuthApi, requireAccount, requireGuest } from './core/auth-api';
 import type { PlanillaPage } from './features/planilla/planilla-page';
 
 export const routes: Routes = [
@@ -17,6 +17,7 @@ export const routes: Routes = [
     ['login', 'login'], ['registro', 'register'], ['recuperar-clave', 'forgot'], ['restablecer-clave', 'reset'],
   ] as const).map(([path, mode]) => ({
     path, data: { mode }, title: 'WorkoutAgentic · Cuenta',
+    canActivate: mode === 'login' || mode === 'register' ? [requireGuest] : [],
     loadComponent: () => import('./features/auth/auth-page').then(m => m.AuthPage),
   })),
   {

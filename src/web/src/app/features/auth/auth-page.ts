@@ -45,7 +45,7 @@ export class AuthPage {
         else if (this.mode === 'reset') {
           this.message.set('Contraseña actualizada. Ya podés iniciar sesión.');
           void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-        } else void this.router.navigateByUrl('/');
+        } else void this.router.navigateByUrl('/', { replaceUrl: true });
       },
       error: (error: unknown) => {
         this.busy.set(false);

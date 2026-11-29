@@ -57,7 +57,7 @@ describe('Acuerdo de la prueba', () => {
     expect(navigate).not.toHaveBeenCalled();
     pending.next({ ...account, agreementAccepted: true });
     pending.complete();
-    expect(navigate).toHaveBeenCalledWith('/');
+    expect(navigate).toHaveBeenCalledWith('/', { replaceUrl: true });
   });
 
   it('conserva el bloqueo si falla el guardado y permite reintentar', async () => {
@@ -86,13 +86,12 @@ describe('Acuerdo de la prueba', () => {
     expect(fixture.componentInstance.consent).toBe(false);
   });
 
-  it('al rechazar cierra sesión sin registrar una aceptación', async () => {
-    auth.logout.mockReturnValue(of(null));
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  it('al rechazar solicita salir sin registrar una aceptación', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(AgreementPage);
     await fixture.whenStable();
     await fixture.componentInstance.leave();
-    expect(auth.logout).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/login', expect.objectContaining({ replaceUrl: true }));
     expect(api.accept).not.toHaveBeenCalled();
   });
 

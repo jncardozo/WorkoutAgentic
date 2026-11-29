@@ -35,7 +35,7 @@ export class App {
   async logout(): Promise<void> {
     this.closeAccountMenu();
     this.signingOut.set(true); this.logoutError.set('');
-    try { await signOut(this.auth, this.router); }
+    try { await signOut(this.router); }
     catch { this.logoutError.set('No pudimos cerrar la sesión. Intentá nuevamente.'); }
     finally { this.signingOut.set(false); }
   }

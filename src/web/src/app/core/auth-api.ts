@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { CanActivateFn, Router } from '@angular/router';
-import { catchError, firstValueFrom, map, of, switchMap, tap, throwError } from 'rxjs';
+import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
+import { catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 
 export interface Account { studentId: number; name: string; email: string; agreementAccepted?: boolean }
 
@@ -57,6 +57,24 @@ export const requireAccount: CanActivateFn = route => {
   );
 };
 
+const signOutNavigation = Symbol('signOut');
+
+export const requireGuest: CanActivateFn = () => {
+  const auth = inject(AuthApi);
+  const router = inject(Router);
+  // CanDeactivate runs first: canceling a pending edit must not revoke the session.
+  // Navigation info is transient and cannot be replayed by the browser's Back button.
+  if (router.currentNavigation()?.extras.info === signOutNavigation) {
+    return auth.logout().pipe(map(() => true));
+  }
+  return auth.load().pipe(
+    map(account => account
+      ? new RedirectCommand(router.createUrlTree([account.agreementAccepted === true ? '/' : '/acuerdo-qa']), { replaceUrl: true })
+      : true),
+    catchError(() => of(true)),
+  );
+};
+
 export const sessionInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthApi);
   const router = inject(Router);
@@ -74,6 +92,6 @@ export const sessionInterceptor: HttpInterceptorFn = (request, next) => {
   }));
 };
 
-export async function signOut(auth: AuthApi, router: Router): Promise<void> {
-  if (await router.navigateByUrl('/login')) await firstValueFrom(auth.logout());
+export async function signOut(router: Router): Promise<void> {
+  await router.navigateByUrl('/login', { info: signOutNavigation, replaceUrl: true });
 }

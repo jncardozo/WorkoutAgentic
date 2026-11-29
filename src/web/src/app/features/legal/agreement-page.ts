@@ -46,7 +46,7 @@ export class AgreementPage {
     this.api.accept(document).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: account => {
         this.busy.set(false);
-        if (account?.agreementAccepted) void this.router.navigateByUrl('/');
+        if (account?.agreementAccepted) void this.router.navigateByUrl('/', { replaceUrl: true });
         else this.error.set('No pudimos verificar la aceptación. Volvé a iniciar sesión.');
       },
       error: (error: unknown) => {
@@ -64,7 +64,7 @@ export class AgreementPage {
   async leave(): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true); this.error.set('');
-    try { await signOut(this.auth, this.router); }
+    try { await signOut(this.router); }
     catch { this.error.set('No pudimos cerrar la sesión. Intentá nuevamente.'); }
     finally { this.busy.set(false); }
   }
