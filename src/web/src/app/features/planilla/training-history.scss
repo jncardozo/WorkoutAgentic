@@ -50,7 +50,14 @@ h2 { margin: 0; color: var(--texto-fuerte); font-size: 23px; line-height: 1.3; l
 .history-close { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--borde); border-radius: 12px; background: var(--panel-2); color: var(--texto); }
 .history-close:hover { background: var(--panel-2-hover); }
 .history-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px; }
-.history-filters { display: grid; gap: 6px; padding: 14px 0 10px; border-bottom: 1px solid var(--borde); }
+.history-filter-panel { padding: 12px 0; border-bottom: 1px solid var(--borde); }
+.filters-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 10px; border: 1px solid var(--borde-fuerte); border-radius: 10px; background: var(--panel-2); color: var(--texto); text-align: left; font-size: 13px; }
+.filters-toggle:hover { background: var(--panel-2-hover); }
+.filters-toggle small { color: var(--acento-suave); font-size: 11px; }
+.filters-chevron { margin-left: auto; }
+.filters-toggle[aria-expanded='true'] .filters-chevron { transform: rotate(180deg); }
+.history-filters { display: grid; gap: 6px; padding: 12px 0 4px; }
+.history-filters[hidden] { display: none; }
 .history-filters label { color: var(--texto-2); font-size: 12px; }
 .history-filters :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--borde-fuerte); border-radius: 10px; background: var(--panel-inset); color: var(--texto); font: inherit; font-size: 13px; }
 .history-filters :is(input, select):focus-visible { outline: 2px solid var(--acento-suave); outline-offset: 2px; }
@@ -107,7 +114,6 @@ button:disabled { opacity: .6; cursor: wait; }
   .sheet-handle { display: block; width: 36px; height: 4px; flex-shrink: 0; margin: 12px auto 0; border-radius: 4px; background: var(--borde-fuerte); }
   .history-header { padding: 18px 20px; gap: 10px; }
   .history-content { padding: 0 20px; }
-  .history-filters { padding: 12px 0 8px; }
   h2 { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }

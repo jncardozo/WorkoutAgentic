@@ -22,44 +22,55 @@
   </header>
   <div class="history-content" [attr.aria-busy]="loading()">
     @if (!loading() && !error() && entries().length) {
-      <div class="history-filters" role="search" aria-label="Buscar entrenamientos">
-        <label for="history-search">Buscar entrenamiento</label>
-        <input id="history-search" type="search" placeholder="Nombre del entrenamiento" autocomplete="off"
-          [value]="search()" [disabled]="filtersLocked()" (input)="updateSearch($any($event.target).value)" />
-        <label for="history-week">Semana de confirmación</label>
-        <select id="history-week" [value]="selectedWeek()" [disabled]="filtersLocked()" (change)="filterWeek($any($event.target).value)">
-          <option value="">Todas las semanas</option>
-          @for (week of weeks(); track week.key) { <option [value]="week.key">{{ week.label }}</option> }
-        </select>
-        <label for="history-date-mode">Fecha de confirmación</label>
-        <select id="history-date-mode" [value]="dateMode()" [disabled]="filtersLocked()" (change)="changeDateMode($any($event.target).value)">
-          <option value="all">Cualquier fecha</option>
-          <option value="day">Día puntual</option>
-          <option value="range">Rango de días</option>
-        </select>
-        @if (dateMode() !== 'all') {
-          <div class="date-fields" [class.date-range]="dateMode() === 'range'">
-            <div>
-              <label for="history-date-from">{{ dateMode() === 'day' ? 'Día' : 'Desde' }}</label>
-              <input id="history-date-from" type="date" [value]="dateFrom()" [disabled]="filtersLocked()"
-                [attr.max]="dateMode() === 'range' && dateTo() ? dateTo() : null" [attr.aria-invalid]="dateRangeError() ? 'true' : null"
-                [attr.aria-describedby]="dateRangeError() ? 'history-date-error' : null" (input)="filterDate('from', $any($event.target).value)" />
-            </div>
-            @if (dateMode() === 'range') {
+      <div class="history-filter-panel">
+        <button class="filters-toggle" type="button" [attr.aria-expanded]="filtersExpanded()" aria-controls="history-filter-fields"
+          (click)="filtersExpanded.set(!filtersExpanded())">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6m8 4v6" stroke-linecap="round" /></svg>
+          <span>{{ filtersExpanded() ? 'Minimizar filtros' : 'Mostrar filtros' }}</span>
+          @if (hasFilters()) { <small>Filtros activos</small> }
+          <svg class="filters-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <div id="history-filter-fields" class="history-filters" role="search" aria-label="Buscar entrenamientos" [hidden]="!filtersExpanded()">
+          <label for="history-search">Buscar entrenamiento</label>
+          <input id="history-search" type="search" placeholder="Nombre del entrenamiento" autocomplete="off"
+            [value]="search()" [disabled]="filtersLocked()" (input)="updateSearch($any($event.target).value)" />
+          <label for="history-week">Semana de confirmación</label>
+          <select id="history-week" [value]="selectedWeek()" [disabled]="filtersLocked()" (change)="filterWeek($any($event.target).value)">
+            <option value="">Todas las semanas</option>
+            @for (week of weeks(); track week.key) { <option [value]="week.key">{{ week.label }}</option> }
+          </select>
+          <label for="history-date-mode">Fecha de confirmación</label>
+          <select id="history-date-mode" [value]="dateMode()" [disabled]="filtersLocked()" (change)="changeDateMode($any($event.target).value)">
+            <option value="all">Cualquier fecha</option>
+            <option value="day">Día puntual</option>
+            <option value="range">Rango de días</option>
+          </select>
+          @if (dateMode() !== 'all') {
+            <div class="date-fields" [class.date-range]="dateMode() === 'range'">
               <div>
-                <label for="history-date-to">Hasta</label>
-                <input id="history-date-to" type="date" [value]="dateTo()" [disabled]="filtersLocked()" [attr.min]="dateFrom() || null"
-                  [attr.aria-invalid]="dateRangeError() ? 'true' : null" [attr.aria-describedby]="dateRangeError() ? 'history-date-error' : null"
-                  (input)="filterDate('to', $any($event.target).value)" />
+                <label for="history-date-from">{{ dateMode() === 'day' ? 'Día' : 'Desde' }}</label>
+                <input id="history-date-from" type="date" [value]="dateFrom()" [disabled]="filtersLocked()"
+                  [attr.max]="dateMode() === 'range' && dateTo() ? dateTo() : null" [attr.aria-invalid]="dateRangeError() ? 'true' : null"
+                  [attr.aria-describedby]="dateRangeError() ? 'history-date-error' : null" (input)="filterDate('from', $any($event.target).value)" />
               </div>
-            }
+              @if (dateMode() === 'range') {
+                <div>
+                  <label for="history-date-to">Hasta</label>
+                  <input id="history-date-to" type="date" [value]="dateTo()" [disabled]="filtersLocked()" [attr.min]="dateFrom() || null"
+                    [attr.aria-invalid]="dateRangeError() ? 'true' : null" [attr.aria-describedby]="dateRangeError() ? 'history-date-error' : null"
+                    (input)="filterDate('to', $any($event.target).value)" />
+                </div>
+              }
+            </div>
+          }
+        </div>
+        @if (dateRangeError(); as problem) { <p id="history-date-error" class="history-error date-error" role="alert">{{ problem }}</p> }
+        @if (filtersExpanded() || hasFilters()) {
+          <div class="filter-status">
+            <p role="status">{{ dateRangeError() ? 'Corregí las fechas para ver resultados.' : resultCount() + ' de ' + entries().length + ' entrenamientos' }}</p>
+            @if (hasFilters()) { <button type="button" [disabled]="filtersLocked()" (click)="clearFilters()">Limpiar filtros</button> }
           </div>
         }
-        @if (dateRangeError(); as problem) { <p id="history-date-error" class="history-error date-error" role="alert">{{ problem }}</p> }
-        <div class="filter-status">
-          <p role="status">{{ dateRangeError() ? 'Corregí las fechas para ver resultados.' : resultCount() + ' de ' + entries().length + ' entrenamientos' }}</p>
-          @if (hasFilters()) { <button type="button" [disabled]="filtersLocked()" (click)="clearFilters()">Limpiar filtros</button> }
-        </div>
       </div>
     }
     @if (loading()) {

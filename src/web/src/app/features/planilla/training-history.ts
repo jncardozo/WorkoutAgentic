@@ -31,6 +31,7 @@ export class TrainingHistory {
   readonly deleteMessage = computed(() => `¿Querés eliminar «${this.title(this.deleting())}» de tu historial? Dejará de estar disponible en la aplicación. Los archivos descargados o enviados previamente seguirán existiendo.`);
   private readonly api = inject(PlanillaApi);
   readonly search = signal('');
+  readonly filtersExpanded = signal(false);
   readonly selectedWeek = signal('');
   readonly dateMode = signal<'all' | 'day' | 'range'>('all');
   readonly dateFrom = signal('');

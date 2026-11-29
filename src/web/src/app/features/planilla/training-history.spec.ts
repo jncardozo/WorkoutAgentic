@@ -56,11 +56,47 @@ describe('Mis entrenamientos', () => {
   }
 
   async function setFilter(selector: string, value: string) {
+    if (!fixture.componentInstance.filtersExpanded()) {
+      dialog.querySelector<HTMLButtonElement>('.filters-toggle')!.click();
+      await fixture.whenStable();
+    }
     const control = dialog.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
     control.value = value;
     control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
     await fixture.whenStable();
   }
+
+  it('inicia con filtros minimizados y conserva búsqueda y resultados al plegarlos', async () => {
+    await open();
+    const toggle = dialog.querySelector<HTMLButtonElement>('.filters-toggle')!;
+    const fields = dialog.querySelector<HTMLElement>('#history-filter-fields')!;
+    expect(toggle.getAttribute('aria-controls')).toBe(fields.id);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('Mostrar filtros');
+    expect(fields.hidden).toBe(true);
+    expect(dialog.querySelector('.filter-status')).toBeNull();
+    await setFilter('#history-search', '#4');
+    expect(fields.hidden).toBe(false);
+    expect(toggle.textContent).toContain('Minimizar filtros');
+    toggle.click();
+    await fixture.whenStable();
+    expect(fields.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('Filtros activos');
+    expect(dialog.querySelector('.filter-status')?.textContent).toContain('1 de 2 entrenamientos');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(1);
+    toggle.click();
+    await fixture.whenStable();
+    expect(dialog.querySelector<HTMLInputElement>('#history-search')?.value).toBe('#4');
+    toggle.click();
+    await fixture.whenStable();
+    dialog.querySelector<HTMLButtonElement>('.filter-status button')!.click();
+    await fixture.whenStable();
+    expect(fields.hidden).toBe(true);
+    expect(toggle.textContent).not.toContain('Filtros activos');
+    expect(fixture.componentInstance.search()).toBe('');
+    expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
+  });
 
   it('muestra el conteo real y ordena por fecha sin modificar la entrada', async () => {
     expect(trigger.textContent).toContain('2');
@@ -222,10 +258,7 @@ describe('Mis entrenamientos', () => {
     const prior = { ...older, id: 2, name: 'Espalda y bíceps', confirmadaUtc: '2026-11-08T12:00:00Z' };
     fixture.componentRef.setInput('entries', [prior, { ...newer, name: 'Espalda y bíceps' }, older]);
     await open();
-    const search = dialog.querySelector<HTMLInputElement>('#history-search')!;
-    search.value = '  BICEPS espalda ';
-    search.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
+    await setFilter('#history-search', '  BICEPS espalda ');
     expect(dialog.querySelectorAll('.history-entry')).toHaveLength(2);
     expect(dialog.querySelector('.filter-status')?.textContent).toContain('2 de 3 entrenamientos');
     expect(trigger.querySelector('.history-count')?.textContent).toContain('3');
@@ -302,6 +335,10 @@ describe('Mis entrenamientos', () => {
     await setFilter('#history-date-mode', 'range');
     await setFilter('#history-date-from', '2026-11-20');
     await setFilter('#history-date-to', '2026-11-18');
+    dialog.querySelector<HTMLButtonElement>('.filters-toggle')!.click();
+    await fixture.whenStable();
+    expect(dialog.querySelector<HTMLElement>('#history-filter-fields')?.hidden).toBe(true);
+    expect(dialog.querySelector('#history-filter-fields #history-date-error')).toBeNull();
     expect(dialog.querySelector('#history-date-error')?.textContent).toContain('anterior o igual');
     expect(dialog.querySelector('#history-date-from')?.getAttribute('aria-invalid')).toBe('true');
     expect(dialog.querySelectorAll('.history-entry')).toHaveLength(0);
