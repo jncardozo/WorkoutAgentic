@@ -42,6 +42,8 @@ export interface SesionActualVista {
   ordenSerieSiguiente: number;
   aclaracion: AclaracionVista | null;
   ultimaActividadUtc: string;
+  resumeRequired?: boolean;
+  inactivityExpiresUtc?: string | null;
   filas: FilaParcialVista[];
 }
 

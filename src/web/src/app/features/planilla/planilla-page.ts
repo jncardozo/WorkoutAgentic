@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BackExit } from '../../core/back-exit';
 import {
   ComandoEdicionFila,
@@ -72,6 +73,17 @@ const INTERVALO_ENCUESTA_MS = 10_000;
   styleUrl: './planilla-page.scss',
 })
 export class PlanillaPage {
+  private readonly destroyRef = inject(DestroyRef);
+  readonly capturePaused = signal(false);
+  readonly checkingCapture = signal(false);
+  readonly resumingCapture = signal(false);
+  readonly captureCheckError = signal<string | null>(null);
+  readonly resumeError = signal<string | null>(null);
+  readonly captureUnavailable = computed(() => this.capturePaused() || this.checkingCapture() || this.resumingCapture() || this.captureCheckError() !== null);
+  private inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+  private inactivityDeadline: number | null = null;
+  private serverResumeRequired = false;
+  private sessionReadVersion = 0;
   readonly weeklyReportWeek = signal<string | null>(null);
 
   openWeeklyReport(week: string): void {
@@ -163,7 +175,7 @@ export class PlanillaPage {
       this.mostrarToast('Guardá o cancelá los cambios antes de salir.', true);
       return false;
     }
-    if (this.accionEnCurso() || this.capturaEnCurso() || this.exportacionEnCurso()) {
+    if (this.accionEnCurso() || this.capturaEnCurso() || this.exportacionEnCurso() || this.resumingCapture() || this.checkingCapture()) {
       this.mostrarToast('Esperá a que termine la operación antes de salir.', true);
       return false;
     }
@@ -293,6 +305,15 @@ export class PlanillaPage {
     const onMobileChange = (event: MediaQueryListEvent) => this.mobileLayout.set(event.matches);
     this.mobileMedia?.addEventListener('change', onMobileChange);
     effect(() => {
+      const session = this.sesionViva();
+      untracked(() => this.updateCaptureAvailability(session));
+    });
+    const onReturn = () => {
+      if (document.visibilityState !== 'hidden') this.refreshCaptureAvailability();
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    effect(() => {
       const id = this.alumnoId();
       untracked(() => {
         this.planillaConfirmada.set(null);
@@ -317,6 +338,9 @@ export class PlanillaPage {
     });
 
     inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+      if (this.inactivityTimer !== null) clearTimeout(this.inactivityTimer);
       this.mobileMedia?.removeEventListener('change', onMobileChange);
       this.dictado.cancelar();
       this.detenerEncuesta();
@@ -336,20 +360,31 @@ export class PlanillaPage {
   }
 
   private cargar(alumnoId: number): void {
-    this.planillaApi.sesionActual(alumnoId).subscribe({
+    this.readSession(alumnoId, true);
+    this.cargarHistorial(alumnoId);
+  }
+
+  private readSession(alumnoId: number, initial = false, check = false): void {
+    const version = ++this.sessionReadVersion;
+    if (check) this.checkingCapture.set(true);
+    this.planillaApi.sesionActual(alumnoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
-        if (this.trainingEditorOpen() || this.mobileLocked()) return;
-        this.sesion.set(respuesta);
+        if (version !== this.sessionReadVersion) return;
+        if (!this.trainingEditorOpen() && !this.mobileLocked() && this.filaEditandoId() === null && !this.altaAbierta()
+          && !this.capturaEnCurso() && !this.resumingCapture() && !this.accionEnCurso()) this.sesion.set(respuesta);
+        this.updateCaptureAvailability(respuesta.sesion);
+        this.checkingCapture.set(false);
+        this.captureCheckError.set(null);
         this.fallaCarga.set(null);
-        this.cargando.set(false);
+        if (initial) this.cargando.set(false);
       },
       error: (error: unknown) => {
-        this.fallaCarga.set(fallaDe(error));
-        this.cargando.set(false);
+        if (version !== this.sessionReadVersion) return;
+        this.checkingCapture.set(false);
+        if (check) this.captureCheckError.set('No pudimos comprobar la sesión. Revisá tu conexión y volvé a intentar antes de dictar.');
+        if (initial) { this.fallaCarga.set(fallaDe(error)); this.cargando.set(false); }
       },
     });
-
-    this.cargarHistorial(alumnoId);
   }
 
   private cargarHistorial(alumnoId: number): void {
@@ -366,6 +401,57 @@ export class PlanillaPage {
       },
     });
 
+  }
+
+  private updateCaptureAvailability(session: SesionActualVista | null): void {
+    if (this.inactivityTimer !== null) clearTimeout(this.inactivityTimer);
+    this.inactivityTimer = null;
+    this.serverResumeRequired = session?.estado === 'Expirada' || session?.resumeRequired === true;
+    const deadline = session?.inactivityExpiresUtc ? Date.parse(session.inactivityExpiresUtc) : NaN;
+    this.inactivityDeadline = Number.isFinite(deadline) ? deadline : null;
+    this.checkInactivityDeadline();
+    if (!this.capturePaused() && this.inactivityDeadline !== null) {
+      this.inactivityTimer = setTimeout(() => this.checkInactivityDeadline(), Math.max(1, this.inactivityDeadline - Date.now() + 1));
+    }
+  }
+
+  private checkInactivityDeadline(): void {
+    const paused = this.serverResumeRequired || (this.inactivityDeadline !== null && Date.now() > this.inactivityDeadline);
+    this.capturePaused.set(paused);
+    if (paused && this.dictado.escuchando()) this.dictado.detener();
+  }
+
+  refreshCaptureAvailability(): void {
+    this.checkInactivityDeadline();
+    if (this.cargando() || this.checkingCapture() || this.capturaEnCurso() || this.resumingCapture() || this.accionEnCurso()) return;
+    this.readSession(this.alumnoId(), false, true);
+  }
+
+  resumeCapture(): void {
+    this.checkInactivityDeadline();
+    if (!this.capturePaused() || this.checkingCapture() || this.resumingCapture() || this.capturaEnCurso()
+      || this.accionEnCurso() || this.mobileLocked() || this.filaEditandoId() !== null || this.altaAbierta()) return;
+    ++this.sessionReadVersion;
+    this.resumingCapture.set(true);
+    this.resumeError.set(null);
+    this.planillaApi.capturarTexto(this.alumnoId(), 'seguir').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        this.sesion.set(response.respuesta);
+        this.updateCaptureAvailability(response.respuesta.sesion);
+        this.resumingCapture.set(false);
+        this.captureCheckError.set(null);
+        if (this.capturePaused()) this.resumeError.set('La sesión sigue pausada. Volvé a intentar retomarla.');
+        else {
+          this.showCaptureMessage(response.mensajeAlumno);
+          this.fallaCaptura.set(null);
+          this.entradaCaptura()?.nativeElement.focus({ preventScroll: true });
+        }
+      },
+      error: error => {
+        this.resumingCapture.set(false);
+        this.resumeError.set(fallaDe(error).detalle ?? fallaDe(error).titulo);
+      },
+    });
   }
 
   private rearmarEncuesta(alumnoId: number): void {
@@ -390,20 +476,12 @@ export class PlanillaPage {
       || this.planillaConfirmada()
       || this.accionEnCurso()
       || this.capturaEnCurso()
+      || this.resumingCapture() || this.checkingCapture()
     ) {
       return;
     }
 
-    this.planillaApi.sesionActual(alumnoId).subscribe({
-      next: (respuesta) => {
-        if (this.trainingEditorOpen() || this.mobileLocked()) return;
-        this.sesion.set(respuesta);
-        this.fallaCarga.set(null);
-      },
-      error: () => {
-        // La encuesta falla en silencio: el estado de carga ya está mostrado.
-      },
-    });
+    this.readSession(alumnoId);
   }
 
   // ─── Captura por texto (dictado desde la PWA, ADR-0009) ─────────────────────
@@ -415,7 +493,8 @@ export class PlanillaPage {
    * como snapshot consultable en el historial.
    */
   enviarCaptura(): void {
-    if (this.mobileLocked() || this.capturaEnCurso() || this.dictado.escuchando()) {
+    this.checkInactivityDeadline();
+    if (this.captureUnavailable() || this.mobileLocked() || this.capturaEnCurso() || this.dictado.escuchando()) {
       return;
     }
 
@@ -430,6 +509,7 @@ export class PlanillaPage {
     }
 
     this.clearCaptureMessage();
+    ++this.sessionReadVersion;
     this.capturaEnCurso.set(true);
     this.fallaCaptura.set(null);
     this.planillaApi.capturarTexto(this.alumnoId(), texto).subscribe({
@@ -437,8 +517,9 @@ export class PlanillaPage {
         this.planillaConfirmada.set(null);
         this.nuevoEntrenamiento.set(false);
         this.sesion.set(respuesta.respuesta);
+        this.updateCaptureAvailability(respuesta.respuesta.sesion);
         this.showCaptureMessage(respuesta.mensajeAlumno);
-        this.borradorCaptura.set('');
+        if (!this.capturePaused()) this.borradorCaptura.set('');
         this.capturaEnCurso.set(false);
       },
       error: (error: unknown) => {
@@ -452,7 +533,7 @@ export class PlanillaPage {
 
   /** Descarta solo el texto local; cancelar primero evita conservar un final pendiente. */
   clearCaptureDraft(): void {
-    if (this.capturaEnCurso() || this.mobileLocked()) return;
+    if (this.resumingCapture() || this.capturaEnCurso() || this.mobileLocked()) return;
     this.dictado.cancelar();
     this.borradorCaptura.set('');
     this.dictado.fallo.set(null);
@@ -471,6 +552,9 @@ export class PlanillaPage {
       this.dictado.detener();
       return;
     }
+
+    this.checkInactivityDeadline();
+    if (this.captureUnavailable()) return;
 
     this.dictado.escuchar((texto) =>
       this.borradorCaptura.update((previo) =>
@@ -955,6 +1039,7 @@ export class PlanillaPage {
 
   /** Chip del encabezado según el estado de la sesión hablante. */
   chipEstado(): { clase: string; texto: string } {
+    if (this.capturePaused()) return { clase: 'badge-aviso', texto: 'Pausada' };
     const estado = this.sesionViva()?.estado ?? null;
     switch (estado) {
       case 'EnCurso':

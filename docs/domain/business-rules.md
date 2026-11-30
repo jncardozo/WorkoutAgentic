@@ -56,6 +56,10 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
 - **[SUPUESTO]** Inactividad 2 h → estado `EXPIRADA` con aviso al alumno ("Tu carga
   quedó pausada. Escribí 'seguir' para continuarla."); los parciales quedan guardados
   y se pueden reanudar con "seguir".
+- La SPA avisa de esa pausa antes de dictar o enviar y ofrece «Retomar sesión»,
+  que envía solo «seguir» tras la acción explícita del alumno (ADR-0068).
+  Consultar el estado no renueva la actividad ni cambia registros. Se conservan
+  filas, aclaraciones y texto pendiente, incluso si la pausa se detecta al enviar.
 
 ## 2. Planilla y confirmación (SPA)
 

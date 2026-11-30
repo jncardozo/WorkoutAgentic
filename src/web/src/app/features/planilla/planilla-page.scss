@@ -202,6 +202,7 @@
   margin-top: 14px;
   position: relative;
 }
+.capture-session-notice { display: grid; }
 @media (max-width: 640px) {
   .captura {
     grid-template-columns: minmax(0, 1fr);

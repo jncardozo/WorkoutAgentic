@@ -18,9 +18,6 @@ internal sealed partial class SesionCapturaServicio(
     CapturasDbContext db,
     ILogger<SesionCapturaServicio> logger) : ISesionCapturaServicio
 {
-    // [SUPUESTO ADR-0004]: pausa automática tras 2 h sin actividad.
-    internal static readonly TimeSpan InactividadMaxima = TimeSpan.FromHours(2);
-
     // Vida útil de la pregunta viva; caducada, solo "seguir" reanuda el flujo.
     internal static readonly TimeSpan VidaAclaracion = TimeSpan.FromHours(24);
 
@@ -125,7 +122,7 @@ internal sealed partial class SesionCapturaServicio(
                 "Sesión {Id} reabierta por una captura de carga del alumno {Alumno}.",
                 sesion.Id, alumno.Id);
         }
-        else if (sesion.Estado == EstadoSesionCaptura.Expirada || ahora - sesion.UltimaActividadUtc > InactividadMaxima)
+        else if (SessionInactivity.RequiresResume(sesion, ahora))
         {
             // Pausa por inactividad persistida: solo "seguir" reanuda, conservando
             // la pregunta viva que hubiera quedado (spec NLU §5).

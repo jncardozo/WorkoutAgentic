@@ -327,6 +327,37 @@ public class PlanillaApiIntegrationTests : IDisposable
 
     // ─── Ayudas ────────────────────────────────────────────────────────────────
 
+    [Fact]
+    public async Task SesionActual_WithIdleSession_ReportsPauseBeforeCaptureWithoutWriting()
+    {
+        var lastActivity = DateTime.UtcNow.AddHours(-3);
+        await SeedAsync(db =>
+        {
+            var session = new SesionCaptura { Estado = EstadoSesionCaptura.EnCurso, UltimaActividadUtc = lastActivity, RowVersion = 3 };
+            session.Registros.Add(new RegistroParcial { EjercicioCrudo = "Prensa", NroSerie = 1, Reps = 8, PesoKg = 50,
+                Unidad = Unidad.Kg, Comments = "aproximación", Observations = "sin molestias", CreadoUtc = lastActivity });
+            db.Add(new Alumno { Nombre = "Alumno de prueba", Sesiones = [session] });
+        });
+        var studentId = await AlumnoIdSeedAsync();
+        var response = await (await Client()).GetAsync($"/api/planillas/sesion-actual/{studentId}");
+        var view = Deserialize(await response.Content.ReadAsStringAsync()).Sesion!;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(view.ResumeRequired);
+        Assert.Equal(lastActivity.AddHours(2), view.InactivityExpiresUtc);
+        var row = Assert.Single(view.Filas);
+        Assert.Equal(50m, row.PesoKg);
+        Assert.Equal("aproximación", row.Comments);
+        Assert.Equal("sin molestias", row.Observations);
+        await ConDbAsync(async db =>
+        {
+            var stored = await db.SesionesCaptura.AsNoTracking().SingleAsync();
+            Assert.Equal(EstadoSesionCaptura.EnCurso, stored.Estado);
+            Assert.Equal(lastActivity, stored.UltimaActividadUtc);
+            Assert.Equal(3, stored.RowVersion);
+            return true;
+        });
+    }
+
     private Task<HttpClient> Client() => AuthTestClient.ForSeededStudent(_factory);
 
     private async Task SeedAsync(Action<CapturasDbContext> seed)

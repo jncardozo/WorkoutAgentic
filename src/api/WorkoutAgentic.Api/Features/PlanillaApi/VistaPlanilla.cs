@@ -1,4 +1,5 @@
 using WorkoutAgentic.Api.Data.Entities;
+using WorkoutAgentic.Api.Features.CapturaSesion;
 
 namespace WorkoutAgentic.Api.Features.PlanillaApi;
 
@@ -32,11 +33,12 @@ internal static class VistaPlanilla
     public static RespuestaSesionActual Armar(
         int alumnoId,
         string alumnoNombre,
-        SesionCaptura? sesion) => new(
+        SesionCaptura? sesion,
+        DateTime? now = null) => new(
         new AlumnoVista(alumnoId, alumnoNombre),
-        sesion is null ? null : MapearSesion(sesion));
+        sesion is null ? null : MapearSesion(sesion, now ?? DateTime.UtcNow));
 
-    private static SesionActualVista MapearSesion(SesionCaptura sesion) => new(
+    private static SesionActualVista MapearSesion(SesionCaptura sesion, DateTime now) => new(
         sesion.Id,
         sesion.Estado.ToString(),
         sesion.EjercicioActivoId,
@@ -48,10 +50,12 @@ internal static class VistaPlanilla
         sesion.AclaracionPendiente is { } aclaracion
             ? new AclaracionVista(aclaracion.Campo, aclaracion.Reintento)
             : null,
-        sesion.UltimaActividadUtc,
+        DateTime.SpecifyKind(sesion.UltimaActividadUtc, DateTimeKind.Utc),
         [.. sesion.Registros
             .OrderBy(r => r.Id)
-            .Select(MapearFila)]);
+            .Select(MapearFila)],
+        SessionInactivity.RequiresResume(sesion, now),
+        SessionInactivity.Deadline(sesion));
 
     private static FilaParcialVista MapearFila(RegistroParcial fila) => new(
         fila.Id,

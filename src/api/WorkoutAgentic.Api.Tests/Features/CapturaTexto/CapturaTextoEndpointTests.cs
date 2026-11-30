@@ -138,6 +138,8 @@ public class CapturaTextoEndpointTests : IDisposable
         var sesion = body.Respuesta.Sesion!;
         Assert.Equal("EnCurso", sesion.Estado);
         Assert.Null(sesion.Aclaracion);
+        Assert.False(sesion.ResumeRequired);
+        Assert.True(sesion.InactivityExpiresUtc > DateTime.UtcNow);
         // Fuera de la regla: nadie cambió el estado ni se apoyó en el activo.
         Assert.Null(sesion.EjercicioActivoNombre);
         Assert.Empty(sesion.Filas);

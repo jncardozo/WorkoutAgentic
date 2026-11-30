@@ -36,7 +36,9 @@ public sealed record SesionActualVista(
     int OrdenSerieSiguiente,
     AclaracionVista? Aclaracion,
     DateTime UltimaActividadUtc,
-    List<FilaParcialVista> Filas);
+    List<FilaParcialVista> Filas,
+    bool ResumeRequired = false,
+    DateTime? InactivityExpiresUtc = null);
 
 // GET /api/planillas/sesion-actual/{alumnoId}: Sesion = null cuando el alumno
 // no tiene sesión hablante (sin sesiones o todas confirmadas) — es un estado

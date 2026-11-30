@@ -73,6 +73,9 @@ Conservar las expresiones del alumno y su sentido, incluyendo lateralidad y nega
   series incompletas. La SPA identifica los faltantes.
 - Un mensaje válido reabre Lista. Expirada exige «seguir»; confirmación congela
   el snapshot y una carga nueva no modifica una planilla confirmada.
+- «Retomar sesión» en la SPA envía únicamente «seguir» por el flujo existente;
+  es una acción explícita separada del borrador de entrenamiento. Conserva las
+  aclaraciones y no interpreta ni aplica automáticamente ese borrador (ADR-0068).
 
 ## 4. Aclaraciones
 

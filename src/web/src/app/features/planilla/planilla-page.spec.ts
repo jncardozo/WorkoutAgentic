@@ -178,6 +178,112 @@ function escribir(fixture: ComponentFixture<PlanillaPage>, selector: string, val
 }
 
 describe('PlanillaPage', () => {
+  it('avisa antes de dictar y retoma con seguir sin enviar ni perder el borrador', async () => {
+    const paused = sesion({ resumeRequired: true, inactivityExpiresUtc: new Date(Date.now() - 1000).toISOString() });
+    const pending = new Subject<RespuestaCapturaTexto>();
+    const stub = stubPlanilla(respuesta(paused), { capturarTexto: vi.fn(() => pending) });
+    const fixture = await montar(stub);
+    const page = fixture.componentInstance;
+    const listen = vi.spyOn(page.dictado, 'escuchar');
+    page.borradorCaptura.set('Prensa 3 series de 8 con 50 kg');
+    await fixture.whenStable();
+    expect(texto(fixture)).toContain('Tu sesión está pausada por inactividad');
+    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('textarea').readOnly).toBe(true);
+    page.alternarDictado(); page.enviarCaptura();
+    expect(listen).not.toHaveBeenCalled();
+    expect(stub.capturarTexto).not.toHaveBeenCalled();
+    boton(fixture, 'Retomar sesión').click(); page.resumeCapture();
+    expect(stub.capturarTexto).toHaveBeenCalledExactlyOnceWith(1, 'seguir');
+    pending.next({ respuesta: respuesta(sesion({ estado: 'EsperandoAclaracion', resumeRequired: false,
+      inactivityExpiresUtc: new Date(Date.now() + 7200000).toISOString(), aclaracion: { campo: 'ejercicio', reintento: 0 } })), mensajeAlumno: 'Seguimos, queda pendiente aclarar el ejercicio.' });
+    pending.complete(); await fixture.whenStable();
+    expect(page.capturePaused()).toBe(false);
+    expect(page.borradorCaptura()).toBe('Prensa 3 series de 8 con 50 kg');
+    expect(page.sesionViva()?.aclaracion?.campo).toBe('ejercicio');
+    expect(page.ultimoMensajeBot()).toContain('pendiente');
+    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+  });
+
+  it('la pausa se detecta sin enviar nada y detiene el dictado conservando texto', async () => {
+    const fixture = await montar(stubPlanilla(respuesta(sesion())));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const page = fixture.componentInstance;
+      page.sesion.set(respuesta(sesion({ resumeRequired: false, inactivityExpiresUtc: new Date(Date.now() + 1000).toISOString() })));
+      fixture.detectChanges();
+      const stop = vi.spyOn(page.dictado, 'detener');
+      page.dictado.escuchando.set(true); page.borradorCaptura.set('Texto ya reconocido');
+      vi.advanceTimersByTime(1001); fixture.detectChanges();
+      expect(page.capturePaused()).toBe(true);
+      expect(stop).toHaveBeenCalled();
+      expect(page.borradorCaptura()).toBe('Texto ya reconocido');
+      expect(texto(fixture)).toContain('Retomar sesión');
+    } finally { fixture.destroy(); vi.useRealTimers(); }
+  });
+
+  it('comprueba la sesión al volver a la app y conserva los borradores del editor', async () => {
+    const { fixture, page, editor, stub } = await mobileSetup();
+    page.borradorCaptura.set('Mi entrenamiento pendiente'); editor.update(5, 'weight', '65');
+    await fixture.whenStable();
+    const rows = page.sesion();
+    const pending = new Subject<RespuestaSesionActual>(); stub.sesionActual.mockReturnValueOnce(pending);
+    window.dispatchEvent(new Event('focus'));
+    expect(page.checkingCapture()).toBe(true);
+    page.enviarCaptura(); expect(stub.capturarTexto).not.toHaveBeenCalled();
+    pending.next(respuesta(sesion({ estado: 'Expirada', resumeRequired: true, filas: [] }))); pending.complete();
+    await fixture.whenStable();
+    expect(page.capturePaused()).toBe(true);
+    expect(page.sesion()).toBe(rows);
+    expect(page.mobileDirty()).toBe(true);
+    expect(page.borradorCaptura()).toBe('Mi entrenamiento pendiente');
+    expect(boton(fixture, 'Retomar sesión').disabled).toBe(true);
+  });
+
+  it('permite reintentar la comprobación sin habilitar captura si falla la conexión', async () => {
+    const stub = stubPlanilla(respuesta(sesion())); const fixture = await montar(stub);
+    const page = fixture.componentInstance;
+    const pending = new Subject<RespuestaSesionActual>(); stub.sesionActual.mockReturnValueOnce(pending);
+    document.dispatchEvent(new Event('visibilitychange'));
+    pending.error(new HttpErrorResponse({ status: 0 })); await fixture.whenStable();
+    expect(texto(fixture)).toContain('No pudimos comprobar la sesión');
+    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    boton(fixture, 'Volver a comprobar').click(); await fixture.whenStable();
+    expect(page.captureCheckError()).toBeNull();
+    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+  });
+
+  it('un fallo al retomar conserva la sesión pausada, el texto y la opción de reintentar', async () => {
+    const pending = new Subject<RespuestaCapturaTexto>();
+    const stub = stubPlanilla(respuesta(sesion({ estado: 'Expirada' })), { capturarTexto: vi.fn(() => pending) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    page.borradorCaptura.set('Texto pendiente'); page.resumeCapture();
+    pending.error(new HttpErrorResponse({ status: 503, error: { title: 'Intentá nuevamente.' } })); await fixture.whenStable();
+    expect(page.capturePaused()).toBe(true);
+    expect(page.borradorCaptura()).toBe('Texto pendiente');
+    expect(texto(fixture)).toContain('Intentá nuevamente.');
+    expect(boton(fixture, 'Retomar sesión').disabled).toBe(false);
+  });
+
+  it('si la pausa se detecta en la respuesta de captura no borra el texto enviado', async () => {
+    const capture = { respuesta: respuesta(sesion({ estado: 'Expirada', resumeRequired: true })), mensajeAlumno: 'Carga pausada, escribí seguir.' };
+    const stub = stubPlanilla(respuesta(sesion()), { capturarTexto: vi.fn(() => of(capture)) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    page.borradorCaptura.set('Prensa 8 con 50'); page.enviarCaptura(); await fixture.whenStable();
+    expect(page.borradorCaptura()).toBe('Prensa 8 con 50');
+    expect(texto(fixture)).toContain('Retomar sesión');
+  });
+
+  it('una consulta anterior a retomar no puede volver a pausar la sesión', async () => {
+    const paused = respuesta(sesion({ estado: 'Expirada', resumeRequired: true }));
+    const stub = stubPlanilla(paused); const fixture = await montar(stub); const page = fixture.componentInstance;
+    const oldRead = new Subject<RespuestaSesionActual>(); stub.sesionActual.mockReturnValueOnce(oldRead);
+    page.recargar(); page.resumeCapture();
+    oldRead.next(paused); oldRead.complete(); await fixture.whenStable();
+    expect(page.capturePaused()).toBe(false);
+    expect(page.sesionViva()?.estado).toBe('EnCurso');
+  });
+
   it('Atrás vuelve de reportes y protege los cambios y envíos antes de ofrecer salir', async () => {
     let actions!: Parameters<BackExit['connect']>[0];
     vi.spyOn(BackExit.prototype, 'connect').mockImplementation(value => { actions = value; return () => undefined; });
