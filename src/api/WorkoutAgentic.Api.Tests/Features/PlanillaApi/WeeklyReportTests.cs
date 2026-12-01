@@ -39,7 +39,7 @@ public sealed class WeeklyReportTests : IDisposable
     {
         var client = AuthTestClient.Anonymous(_factory);
         await AuthTestClient.RefreshCsrf(client);
-        var response = await client.PostAsJsonAsync("/api/alumnos", new RegisterRequest("Alumno semanal", email, AuthTestClient.Password));
+        var response = await AuthTestClient.Register(_factory, client, "Alumno semanal", email);
         response.EnsureSuccessStatusCode();
         var account = (await response.Content.ReadFromJsonAsync<AccountView>())!;
         (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, AuthTestClient.Password))).EnsureSuccessStatusCode();

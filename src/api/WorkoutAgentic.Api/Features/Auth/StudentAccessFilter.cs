@@ -14,7 +14,8 @@ internal sealed class StudentAccessFilter(CapturasDbContext db, UserManager<Appl
     {
         var http = context.HttpContext;
         var user = await users.GetUserAsync(http.User);
-        if (user is null || !await db.Alumnos.AnyAsync(a => a.Id == user.StudentId && a.Estado == "ACTIVO"))
+        if (user is null || user.AccessExpiresUtc <= DateTime.UtcNow
+            || !await db.Alumnos.AnyAsync(a => a.Id == user.StudentId && a.Estado == "ACTIVO"))
             return Results.Unauthorized();
 
         if (!await agreement.HasAcceptedAsync(db, user.Id, http.RequestAborted))

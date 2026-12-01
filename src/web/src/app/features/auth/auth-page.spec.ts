@@ -10,16 +10,18 @@ import { AuthApi, requireAccount } from '../../core/auth-api';
 describe('Cuentas de alumno', () => {
   const auth = {
     account: signal(null), load: vi.fn(), login: vi.fn(), register: vi.fn(),
-    forgotPassword: vi.fn(), resetPassword: vi.fn(),
+    forgotPassword: vi.fn(), resetPassword: vi.fn(), accessRequestInfo: vi.fn(),
   };
   beforeEach(() => {
     vi.resetAllMocks();
     auth.account.set(null);
+    auth.accessRequestInfo.mockReturnValue(of({ requestUrl: null, contactEmail: 'contacto@example.test' }));
     TestBed.configureTestingModule({ providers: [
       { provide: AuthApi, useValue: auth },
       provideRouter([
         { path: 'login', component: AuthPage, data: { mode: 'login' } },
         { path: 'registro', component: AuthPage, data: { mode: 'register' } },
+        { path: 'solicitar-acceso', component: AuthPage, data: { mode: 'request' } },
         { path: 'recuperar-clave', component: AuthPage, data: { mode: 'forgot' } },
         { path: 'restablecer-clave', component: AuthPage, data: { mode: 'reset' } },
         { path: 'acuerdo-qa', component: AuthPage, canActivate: [requireAccount], data: { mode: 'login', allowWithoutAgreement: true } },
@@ -29,7 +31,7 @@ describe('Cuentas de alumno', () => {
   });
   it('muestra el registro accesible y rechaza contraseñas distintas sin enviar', async () => {
     const harness = await RouterTestingHarness.create();
-    const page = await harness.navigateByUrl('/registro', AuthPage);
+    const page = await harness.navigateByUrl('/registro#email=a%40example.test&invitation=' + 'a'.repeat(64), AuthPage);
     expect(harness.routeNativeElement?.textContent).toContain('Creá tu cuenta de alumno');
     expect(harness.routeNativeElement?.querySelector('input[autocomplete="name"]')).not.toBeNull();
     page.password = 'una contraseña larga'; page.confirmation = 'otra contraseña larga';
@@ -45,6 +47,40 @@ describe('Cuentas de alumno', () => {
     expect(page.email).toBe('tester@example.test');
     expect(page.busy()).toBe(false);
     expect(harness.routeNativeElement?.textContent).toContain('Revisá tus datos.');
+  });
+  it('ofrece solicitar acceso desde el login sin enlazar al registro abierto', async () => {
+    const harness = await RouterTestingHarness.create('/login');
+    expect(harness.routeNativeElement?.querySelector('a[href="/solicitar-acceso"]')?.textContent).toContain('Solicitar acceso');
+    expect(harness.routeNativeElement?.querySelector('a[href="/registro"]')).toBeNull();
+  });
+  it('sin invitación no muestra el formulario ni permite crear cuentas', async () => {
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/registro', AuthPage);
+    page.submit();
+    expect(harness.routeNativeElement?.querySelector('form')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('a[href="mailto:contacto@example.test"]')).not.toBeNull();
+    expect(auth.register).not.toHaveBeenCalled();
+  });
+  it('abre el formulario configurado sin crear una cuenta', async () => {
+    auth.accessRequestInfo.mockReturnValue(of({ requestUrl: 'https://forms.gle/ejemplo', contactEmail: null }));
+    const harness = await RouterTestingHarness.create('/solicitar-acceso');
+    const link = harness.routeNativeElement?.querySelector<HTMLAnchorElement>('a[target="_blank"]');
+    expect(link?.href).toBe('https://forms.gle/ejemplo');
+    expect(link?.rel).toContain('noreferrer');
+    expect(auth.register).not.toHaveBeenCalled();
+  });
+  it('envía la invitación personal, mantiene el correo vinculado y muestra su rechazo', async () => {
+    auth.register.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403,
+      error: { title: 'Necesitás una invitación vigente para este correo.' } })));
+    const token = 'b'.repeat(64);
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/registro#email=a%40example.test&invitation=' + token, AuthPage);
+    page.name = 'Alumno'; page.password = page.confirmation = 'una frase suficientemente larga';
+    page.submit(); harness.detectChanges();
+    expect(auth.register).toHaveBeenCalledWith('Alumno', 'a@example.test', 'una frase suficientemente larga', token);
+    expect(harness.routeNativeElement?.querySelector<HTMLInputElement>('#email')?.readOnly).toBe(true);
+    expect(harness.routeNativeElement?.textContent).toContain('Necesitás una invitación vigente');
+    expect(page.name).toBe('Alumno');
   });
   it('sin sesión lleva al login antes de abrir la planilla', async () => {
     auth.load.mockReturnValue(of(null));

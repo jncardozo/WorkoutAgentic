@@ -23,10 +23,10 @@ describe('AuthApi', () => {
     expect(api.account()).toEqual(account);
   });
   it('el registro crea una cuenta con nombre correo y contraseña antes de iniciar sesión', () => {
-    api.register('Tester', 'a@example.test', 'mi frase de prueba').subscribe();
+    api.register('Tester', 'a@example.test', 'mi frase de prueba', 'invitacion-personal').subscribe();
     http.expectOne('/api/auth/csrf').flush(null);
     const registration = http.expectOne('/api/alumnos');
-    expect(registration.request.body).toEqual({ name: 'Tester', email: 'a@example.test', password: 'mi frase de prueba' });
+    expect(registration.request.body).toEqual({ name: 'Tester', email: 'a@example.test', password: 'mi frase de prueba', invitationToken: 'invitacion-personal' });
     registration.flush({ studentId: 7 });
     http.expectOne('/api/auth/csrf').flush(null);
     http.expectOne('/api/auth/login').flush(null);

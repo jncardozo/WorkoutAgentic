@@ -198,6 +198,120 @@ public class CapturaTextoEndpointTests : IDisposable
         Assert.Null(sesion.Aclaracion);
     }
 
+    [Fact]
+    public async Task Capture_ExcessiveText_IsRejectedBeforeNluOrUsageReservation()
+    {
+        using var limited = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:MaxTextLength", "100"));
+        using var client = await AuthTestClient.ForSeededStudent(limited);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = new string('a', 101) })).StatusCode);
+        Assert.Equal(0, _nlu.Consultas);
+        using var scope = limited.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CapturasDbContext>();
+        Assert.Equal(0, await db.CaptureUsage.CountAsync());
+        Assert.Equal(0, await db.SesionesCaptura.CountAsync());
+    }
+
+    [Fact]
+    public async Task Capture_DailyLimitSurvivesRestart_AndAllowsManualEditingAndConfirmation()
+    {
+        const string text = "Prensa 3 series";
+        _nlu.Guion(text, AnalisisAlta(1, "Prensa", text, 3));
+        using (var firstHost = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:DailyRequestsPerStudent", "1")))
+        {
+            using var client = await AuthTestClient.ForSeededStudent(firstHost);
+            (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = text })).EnsureSuccessStatusCode();
+        }
+        using var nextHost = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:DailyRequestsPerStudent", "1"));
+        using var next = await AuthTestClient.ForSeededStudent(nextHost);
+        var rejected = await next.PostAsJsonAsync("/api/capturas/1/texto", new { texto = text });
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.NotNull(rejected.Headers.RetryAfter);
+        Assert.Equal(1, _nlu.Consultas);
+        int rowId;
+        using (var scope = nextHost.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CapturasDbContext>();
+            Assert.Equal(3, await db.RegistrosParciales.CountAsync());
+            Assert.Equal(1, (await db.CaptureUsage.SingleAsync(u => u.Scope == "global")).Requests);
+            rowId = await db.RegistrosParciales.Select(r => r.Id).FirstAsync();
+        }
+        (await next.PutAsJsonAsync($"/api/planillas/filas/{rowId}", new ComandoEdicionFila(null, "Prensa", 1, 10, 50, "Kg", null))).EnsureSuccessStatusCode();
+        (await next.PostAsJsonAsync("/api/planillas/confirmar", new { alumnoId = 1, acceptIncomplete = true })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await next.GetAsync("/api/planillas/historial/1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Capture_GlobalBudgetAppliesAcrossStudents_AndFailedProviderConsumesBudget()
+    {
+        using var limited = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:DailyRequestsGlobal", "1"));
+        using var first = await AuthTestClient.ForSeededStudent(limited);
+        _nlu.Guion("Prensa", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await first.PostAsJsonAsync("/api/capturas/1/texto", new { texto = "Prensa" })).StatusCode);
+        using var second = AuthTestClient.Anonymous(limited);
+        await AuthTestClient.RefreshCsrf(second);
+        var account = (await (await AuthTestClient.Register(limited, second, "Segundo", "second@example.test")).Content.ReadFromJsonAsync<WorkoutAgentic.Api.Features.Auth.AccountView>())!;
+        (await second.PostAsJsonAsync("/api/auth/login", new { email = account.Email, password = AuthTestClient.Password })).EnsureSuccessStatusCode();
+        await AuthTestClient.RefreshCsrf(second); await AuthTestClient.AcceptAgreement(second);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await second.PostAsJsonAsync($"/api/capturas/{account.StudentId}/texto", new { texto = "Prensa" })).StatusCode);
+        Assert.Equal(1, _nlu.Consultas);
+        using var scope = limited.Services.CreateScope();
+        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<CapturasDbContext>().SesionesCaptura.CountAsync());
+    }
+
+    [Fact]
+    public async Task Capture_ConcurrentReservations_DoNotExceedGlobalBudget()
+    {
+        using var limited = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:DailyRequestsGlobal", "1"));
+        using var client = AuthTestClient.Anonymous(limited);
+        async Task<bool> Reserve(int id)
+        {
+            using var scope = limited.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<CaptureQuota>().TryReserveAsync(id, CancellationToken.None);
+        }
+        var reservations = await Task.WhenAll(Enumerable.Range(1, 8).Select(Reserve));
+        Assert.Single(reservations, accepted => accepted);
+        using var check = limited.Services.CreateScope();
+        Assert.Equal(1, (await check.ServiceProvider.GetRequiredService<CapturasDbContext>().CaptureUsage.SingleAsync(u => u.Scope == "global")).Requests);
+    }
+
+    [Fact]
+    public async Task Capture_PersonalQuotaRejection_DoesNotConsumeOtherStudentsGlobalBudget()
+    {
+        using var limited = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:DailyRequestsPerStudent", "1"));
+        using var client = AuthTestClient.Anonymous(limited);
+        async Task<bool> Reserve(int id)
+        {
+            using var scope = limited.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<CaptureQuota>().TryReserveAsync(id, CancellationToken.None);
+        }
+        Assert.True(await Reserve(1)); Assert.False(await Reserve(1)); Assert.True(await Reserve(2));
+        using var check = limited.Services.CreateScope();
+        Assert.Equal(2, (await check.ServiceProvider.GetRequiredService<CapturasDbContext>().CaptureUsage.SingleAsync(u => u.Scope == "global")).Requests);
+    }
+
+    [Fact]
+    public async Task Capture_MinuteLimit_IsPerAccountAndReturns429BeforeNlu()
+    {
+        using var limited = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:RequestsPerMinute", "1"));
+        using var client = await AuthTestClient.ForSeededStudent(limited);
+        _nlu.Guion("Prensa", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = "Prensa" })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = "Prensa" })).StatusCode);
+        Assert.Equal(1, _nlu.Consultas);
+    }
+
+    [Fact]
+    public async Task Capture_WhileAnotherRequestIsRunning_DoesNotCallNluOrConsumeDailyBudget()
+    {
+        using var client = await Client();
+        using var lease = _factory.Services.GetRequiredService<CaptureConcurrency>().TryAcquire(1);
+        Assert.NotNull(lease);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = "Prensa" })).StatusCode);
+        Assert.Equal(0, _nlu.Consultas);
+        using var scope = _factory.Services.CreateScope();
+        Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<CapturasDbContext>().CaptureUsage.CountAsync());
+    }
+
     // ─── Ayudas ────────────────────────────────────────────────────────────────
 
     private Task<HttpClient> Client() => AuthTestClient.ForSeededStudent(_factory);

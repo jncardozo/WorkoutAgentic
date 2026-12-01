@@ -94,12 +94,13 @@ public sealed class HostingTests : IDisposable
     [Fact]
     public async Task Railway_PublicHttpsOverInternalHttp_RegistersAndLogsInWithSecureCookies()
     {
-        using var client = CreateFactory(true).CreateClient(new WebApplicationFactoryClientOptions
+        var factory = CreateFactory(true);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         { BaseAddress = new Uri("https://qa.example.test"), AllowAutoRedirect = false });
         client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
         client.DefaultRequestHeaders.Add("X-Real-IP", "203.0.113.23");
         await AuthTestClient.RefreshCsrf(client);
-        (await client.PostAsJsonAsync("/api/alumnos", new RegisterRequest("QA", "hosting@example.test", AuthTestClient.Password)))
+        (await AuthTestClient.Register(factory, client, "QA", "hosting@example.test"))
             .EnsureSuccessStatusCode();
         var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("hosting@example.test", AuthTestClient.Password));
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);

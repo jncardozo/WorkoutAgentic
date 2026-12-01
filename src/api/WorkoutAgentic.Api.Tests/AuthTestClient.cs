@@ -14,6 +14,26 @@ internal static class AuthTestClient
 {
     internal const string Password = "una frase de prueba segura";
 
+    internal static async Task<string> Invite(WebApplicationFactory<Program> factory, string email, int accessDays = 30,
+        DateTime? expiresUtc = null)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CapturasDbContext>();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        db.StudentInvitations.Add(new StudentInvitation
+        {
+            TokenHash = StudentInvitation.Hash(token), NormalizedEmail = users.NormalizeEmail(email)!,
+            ExpiresUtc = expiresUtc ?? DateTime.UtcNow.AddHours(1), AccessDays = accessDays,
+        });
+        await db.SaveChangesAsync();
+        return token;
+    }
+
+    internal static async Task<HttpResponseMessage> Register(WebApplicationFactory<Program> factory, HttpClient client,
+        string name, string email) => await client.PostAsJsonAsync("/api/alumnos",
+            new RegisterRequest(name, email, Password, await Invite(factory, email)));
+
     internal static HttpClient Anonymous(WebApplicationFactory<Program> factory) => factory.CreateClient(new WebApplicationFactoryClientOptions
     { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
 

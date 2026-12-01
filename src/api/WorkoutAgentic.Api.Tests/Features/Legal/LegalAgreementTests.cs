@@ -25,7 +25,7 @@ public sealed class LegalAgreementTests : IDisposable
     {
         var client = AuthTestClient.Anonymous(_factory);
         await AuthTestClient.RefreshCsrf(client);
-        var register = await client.PostAsJsonAsync("/api/alumnos", new { name = "QA", email, password = AuthTestClient.Password });
+        var register = await AuthTestClient.Register(_factory, client, "QA", email);
         register.EnsureSuccessStatusCode();
         var account = (await register.Content.ReadFromJsonAsync<AccountView>())!;
         (await client.PostAsJsonAsync("/api/auth/login", new { email, password = AuthTestClient.Password })).EnsureSuccessStatusCode();
@@ -172,7 +172,7 @@ public sealed class LegalAgreementTests : IDisposable
         using var unavailable = _factory.WithWebHostBuilder(builder => builder.UseSetting("Legal:OwnerName", ""));
         using var client = AuthTestClient.Anonymous(unavailable);
         await AuthTestClient.RefreshCsrf(client);
-        (await client.PostAsJsonAsync("/api/alumnos", new { name = "QA", email = "unavailable@example.test", password = AuthTestClient.Password })).EnsureSuccessStatusCode();
+        (await AuthTestClient.Register(unavailable, client, "QA", "unavailable@example.test")).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync("/api/auth/login", new { email = "unavailable@example.test", password = AuthTestClient.Password })).EnsureSuccessStatusCode();
         await AuthTestClient.RefreshCsrf(client);
         var document = (await client.GetFromJsonAsync<AgreementView>("/api/legal/agreement"))!;

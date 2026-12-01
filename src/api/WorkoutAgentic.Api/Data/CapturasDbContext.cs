@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using WorkoutAgentic.Api.Features.Auth;
 using WorkoutAgentic.Api.Features.Legal;
+using WorkoutAgentic.Api.Features.CapturaTexto;
 using WorkoutAgentic.Api.Data.Entities;
 
 namespace WorkoutAgentic.Api.Data;
@@ -11,6 +12,8 @@ namespace WorkoutAgentic.Api.Data;
 public class CapturasDbContext(DbContextOptions<CapturasDbContext> options) : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<Alumno> Alumnos => Set<Alumno>();
+    public DbSet<StudentInvitation> StudentInvitations => Set<StudentInvitation>();
+    public DbSet<CaptureUsage> CaptureUsage => Set<CaptureUsage>();
 
     public DbSet<AgreementAcceptance> AgreementAcceptances => Set<AgreementAcceptance>();
 

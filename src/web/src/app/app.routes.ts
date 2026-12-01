@@ -15,6 +15,7 @@ export const routes: Routes = [
   },
   ...([
     ['login', 'login'], ['registro', 'register'], ['recuperar-clave', 'forgot'], ['restablecer-clave', 'reset'],
+    ['solicitar-acceso', 'request'],
   ] as const).map(([path, mode]) => ({
     path, data: { mode }, title: 'WorkoutAgentic · Cuenta',
     canActivate: mode === 'login' || mode === 'register' ? [requireGuest] : [],

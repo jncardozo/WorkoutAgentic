@@ -32,7 +32,7 @@ public sealed class TrainingHistoryTests : IDisposable
     {
         var client = AuthTestClient.Anonymous(_factory);
         await AuthTestClient.RefreshCsrf(client);
-        var register = await client.PostAsJsonAsync("/api/alumnos", new RegisterRequest("QA", email, AuthTestClient.Password));
+        var register = await AuthTestClient.Register(_factory, client, "QA", email);
         register.EnsureSuccessStatusCode();
         var account = (await register.Content.ReadFromJsonAsync<AccountView>())!;
         (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, AuthTestClient.Password))).EnsureSuccessStatusCode();

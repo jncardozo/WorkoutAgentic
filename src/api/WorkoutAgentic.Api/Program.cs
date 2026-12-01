@@ -21,6 +21,8 @@ builder.Services.AddAppHosting(builder.Configuration);
 
 var app = builder.Build();
 
+if (await AccessAdministration.TryRunAsync(app.Services, builder.Configuration)) return;
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

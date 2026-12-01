@@ -1,5 +1,19 @@
 # Reglas de negocio — captura del alumno
 
+## Acceso y recursos (ADR-0069)
+
+El alta explícita de alumno requiere una invitación personal, vigente y de un
+solo uso para su correo. Solicitar acceso desde la landing o completar un
+formulario no habilita una cuenta. El operador autoriza la contratación o prueba
+y define la duración. Las cuentas existentes conservan su acceso previo hasta
+que el operador lo cambie. Cuenta suspendida o con acceso vencido no puede usar
+los recursos protegidos, aunque conserve una cookie anterior.
+
+Voz y texto respetan los mismos límites de interpretación antes del NLU. Un
+rechazo por cuota, concurrencia o longitud no inventa datos ni aplica cambios
+en sesiones o planillas. Se conserva el texto pendiente en la SPA. Para cuentas
+vigentes, agotar la cuota de IA no bloquea consulta, edición manual o confirmación.
+
 > El pipeline (código + IA) DEBE cumplirlas. Reglas marcadas **[SUPUESTO]** = mi
 > suposición más simple y razonable; confirmarlas en la sesión de arquitectura.
 > Las reglas del generador de rutinas (progresión, deload) quedan al final como

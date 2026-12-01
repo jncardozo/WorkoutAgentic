@@ -31,7 +31,19 @@
       TU ENTRENAMIENTO, EN TU CUENTA
     </p>
     <h1 id="account-title">{{ title() }}</h1>
-    <p class="intro">Registrá tus series y consultá tu historial personal.</p>
+    @if (accessOnly) {
+      <p class="intro">El acceso se habilita previa contratación o por invitación para pruebas autorizadas.</p>
+      <p>Dejanos tus datos y te contamos cómo empezar. Solicitar acceso no crea una cuenta.</p>
+      @if (loadingAccess()) { <p role="status">Cargando opciones de contacto…</p> }
+      @if (requestUrl()) {
+        <a class="register-link kinetic-button" [href]="requestUrl()" target="_blank" rel="noopener noreferrer">Solicitar acceso</a>
+      } @else if (contactEmail()) {
+        <a class="register-link kinetic-button" [href]="'mailto:' + contactEmail()">Solicitar acceso por correo</a>
+      } @else if (!loadingAccess() && !error()) {
+        <p role="status">La solicitud de acceso todavía no está disponible. Volvé a consultar más adelante.</p>
+      }
+    } @else {
+    <p class="intro">{{ mode === 'register' ? 'Tu invitación es personal. Creá tu contraseña para activar tu cuenta.' : 'Registrá tus series y consultá tu historial personal.' }}</p>
     <form (ngSubmit)="submit()" #form="ngForm" [attr.aria-busy]="busy()">
       <fieldset [disabled]="busy()">
         @if (mode === 'register') {
@@ -45,6 +57,7 @@
         <div class="input-shell">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>
           <input id="email" name="email" type="email" [(ngModel)]="email" required email maxlength="180"
+            [readOnly]="mode === 'register'"
             autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="tu@email.com" />
         </div>
         @if (mode !== 'forgot') {
@@ -78,15 +91,19 @@
         </button>
       </fieldset>
     </form>
+    }
     @if (error()) { <p role="alert" class="feedback error">{{ error() }}</p> }
     @if (message()) { <p role="status" class="feedback">{{ message() }}</p> }
     <nav aria-label="Opciones de cuenta">
       <a class="recovery-link" routerLink="/legal/confidencialidad">Acuerdo de confidencialidad y condiciones de prueba</a>
       @if (mode === 'login') {
-        <div class="account-divider"><span>¿ES TU PRIMER ENTRENAMIENTO?</span></div>
-        <a class="register-link kinetic-button" routerLink="/registro"><span>Crear cuenta de alumno</span><span class="new-badge">NUEVO</span></a>
+        <div class="account-divider"><span>¿TODAVÍA NO TENÉS ACCESO?</span></div>
+        <a class="register-link kinetic-button" routerLink="/solicitar-acceso"><span>Solicitar acceso</span></a>
         <a class="recovery-link" routerLink="/recuperar-clave">Olvidé mi contraseña</a>
-      } @else { <a class="recovery-link return-link" routerLink="/login">Volver a iniciar sesión</a> }
+      } @else {
+        @if (mode === 'register' && hasInvitation) { <a class="recovery-link" routerLink="/solicitar-acceso">¿Tu invitación venció? Solicitá un nuevo acceso</a> }
+        <a class="recovery-link return-link" routerLink="/login">Volver a iniciar sesión</a>
+      }
     </nav>
   </section>
 

@@ -444,6 +444,9 @@ namespace WorkoutAgentic.Api.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("AccessExpiresUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("INTEGER");
 
@@ -507,6 +510,52 @@ namespace WorkoutAgentic.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("WorkoutAgentic.Api.Features.Auth.StudentInvitation", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AccessDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ConsumedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("NormalizedEmail");
+
+                    b.ToTable("StudentInvitations");
+                });
+
+            modelBuilder.Entity("WorkoutAgentic.Api.Features.CapturaTexto.CaptureUsage", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DayUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Scope", "DayUtc");
+
+                    b.HasIndex("DayUtc");
+
+                    b.ToTable("CaptureUsage", (string)null);
                 });
 
             modelBuilder.Entity("WorkoutAgentic.Api.Features.Legal.AgreementAcceptance", b =>

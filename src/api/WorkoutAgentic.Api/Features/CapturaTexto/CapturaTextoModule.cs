@@ -4,6 +4,7 @@ using WorkoutAgentic.Api.Data;
 using WorkoutAgentic.Api.Features.CapturaSesion;
 using WorkoutAgentic.Api.Features.Nlu;
 using WorkoutAgentic.Api.Features.PlanillaApi;
+using Microsoft.Extensions.Options;
 
 namespace WorkoutAgentic.Api.Features.CapturaTexto;
 
@@ -24,6 +25,7 @@ internal static class CapturaTextoModule
             .RequireAuthorization().AddEndpointFilter<StudentAccessFilter>();
 
         group.MapPost("/{alumnoId:int}/texto", Capturar)
+            .RequireRateLimiting("capture")
             .WithName("CapturarTexto")
             .WithSummary("Aplica un mensaje dictado/escrito por el alumno y devuelve la sesión refrescada");
 
@@ -37,6 +39,10 @@ internal static class CapturaTextoModule
         IMensajesNlu mensajesNlu,
         ISesionCapturaServicio servicio,
         IPlanillaConsulta consulta,
+        CaptureQuota quota,
+        CaptureConcurrency concurrency,
+        IOptions<CaptureLimitsOptions> limits,
+        HttpContext http,
         CancellationToken cancellationToken)
     {
         var texto = comando.Texto?.Trim() ?? string.Empty;
@@ -48,6 +54,9 @@ internal static class CapturaTextoModule
                 detail: "Escribí o dictá el ejercicio y volvé a enviar.");
         }
 
+        if (texto.Length > limits.Value.MaxTextLength)
+            return Results.Problem(statusCode: 400, title: $"El mensaje es demasiado largo. Enviá hasta {limits.Value.MaxTextLength} caracteres por vez.");
+
         var alumno = await db.Alumnos.AsNoTracking()
             .SingleOrDefaultAsync(a => a.Id == alumnoId, cancellationToken);
         if (alumno is null)
@@ -57,6 +66,19 @@ internal static class CapturaTextoModule
                 title: "Alumno inexistente");
         }
 
+        using var lease = concurrency.TryAcquire(alumnoId);
+        if (lease is null)
+        {
+            http.Response.Headers.RetryAfter = "5";
+            return Results.Problem(statusCode: 429, title: "Hay una captura en curso. Esperá unos segundos y volvé a enviar tu mensaje.",
+                extensions: new Dictionary<string, object?> { ["code"] = "capture_busy" });
+        }
+        if (!await quota.TryReserveAsync(alumnoId, cancellationToken))
+        {
+            http.Response.Headers.RetryAfter = Math.Max(1, (int)(DateTime.UtcNow.Date.AddDays(1) - DateTime.UtcNow).TotalSeconds).ToString();
+            return Results.Problem(statusCode: 429, title: "Se alcanzó el límite diario de interpretación. Tu entrenamiento está conservado; podés seguir revisándolo y editarlo manualmente.",
+                extensions: new Dictionary<string, object?> { ["code"] = "capture_quota_exceeded" });
+        }
         var analisis = await mensajesNlu.AnalizarTextoAsync(texto, cancellationToken);
         if (analisis is null)
         {

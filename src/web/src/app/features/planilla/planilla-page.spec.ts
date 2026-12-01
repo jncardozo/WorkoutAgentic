@@ -264,6 +264,22 @@ describe('PlanillaPage', () => {
     expect(texto(fixture)).toContain('Intentá nuevamente.');
     expect(boton(fixture, 'Retomar sesión').disabled).toBe(false);
   });
+  it('al agotar la cuota conserva el dictado y las series sin aplicar ni confirmar cambios', async () => {
+    const pending = new Subject<RespuestaCapturaTexto>();
+    const stub = stubPlanilla(respuesta(sesion()), { capturarTexto: vi.fn(() => pending) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    const previous = page.sesion();
+    page.borradorCaptura.set('Prensa 3 series de 10 con 50 kilos');
+    page.enviarCaptura();
+    pending.error(new HttpErrorResponse({ status: 429,
+      error: { title: 'Se alcanzó el límite diario de interpretación.' } }));
+    await fixture.whenStable();
+    expect(page.borradorCaptura()).toBe('Prensa 3 series de 10 con 50 kilos');
+    expect(page.sesion()).toBe(previous);
+    expect(page.capturaEnCurso()).toBe(false);
+    expect(texto(fixture)).toContain('Se alcanzó el límite diario');
+    expect(stub.confirmar).not.toHaveBeenCalled();
+  });
 
   it('si la pausa se detecta en la respuesta de captura no borra el texto enviado', async () => {
     const capture = { respuesta: respuesta(sesion({ estado: 'Expirada', resumeRequired: true })), mensajeAlumno: 'Carga pausada, escribí seguir.' };

@@ -4,6 +4,7 @@ import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
 import { catchError, map, of, switchMap, tap, throwError } from 'rxjs';
 
 export interface Account { studentId: number; name: string; email: string; agreementAccepted?: boolean }
+export interface AccessRequestInfo { requestUrl: string | null; contactEmail: string | null }
 
 @Injectable({ providedIn: 'root' })
 export class AuthApi {
@@ -26,9 +27,10 @@ export class AuthApi {
       switchMap(() => this.load()),
     );
   }
-  register(name: string, email: string, password: string) {
+  accessRequestInfo() { return this.http.get<AccessRequestInfo>('/api/auth/access'); }
+  register(name: string, email: string, password: string, invitationToken: string) {
     return this.csrf().pipe(
-      switchMap(() => this.http.post<Account>('/api/alumnos', { name, email, password })),
+      switchMap(() => this.http.post<Account>('/api/alumnos', { name, email, password, invitationToken })),
       switchMap(() => this.login(email, password)),
     );
   }
