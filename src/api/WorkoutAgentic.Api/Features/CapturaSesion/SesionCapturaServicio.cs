@@ -177,7 +177,8 @@ internal sealed partial class SesionCapturaServicio(
         EsIntentoDeCarga(analisis)
         && analisis.Entidades is { CantidadSeries: null } entities
         && (entities.Series is { Count: > 0 }
-            || (entities.SerieOrdinal is >= 1 && HasData(CommonData(entities))));
+            || (entities.SerieOrdinal is >= 1 && HasData(CommonData(entities)))
+            || IsExerciseObservation(entities));
 
     // ¿El dictado cumple la REGLA BASE (ADR-0013)? Un ejercicio nombrado
     // por el alumno (crudo extraído del mensaje o resuelto por el pipeline) +

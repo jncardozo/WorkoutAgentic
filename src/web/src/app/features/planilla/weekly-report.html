@@ -56,20 +56,29 @@
             <details class="training" [open]="first">
               <summary><span><strong>{{ training.name }}</strong><small>{{ date(training.confirmedUtc) }} · {{ training.exercises.length }} {{ training.exercises.length === 1 ? 'ejercicio' : 'ejercicios' }}</small><small>Grupos musculares: {{ muscleGroups(training) }}</small></span><span class="chevron" aria-hidden="true">⌄</span></summary>
               <div class="training-detail">
-                @for (exercise of training.exercises; track exercise.name) {
+                @for (exercise of training.exercises; track exercise.name; let exerciseIndex = $index) {
                   <article class="exercise">
-                    <div class="exercise-header"><h3>{{ exercise.name }}</h3><button type="button" class="text-button" [disabled]="actionsLocked()" (click)="editGroup(exercise.name, exercise.muscleGroup)"
+                    <div class="exercise-header"><div class="exercise-identity"><span class="exercise-number" aria-hidden="true">{{ exerciseIndex + 1 }}</span><h3 [id]="'weekly-exercise-' + training.id + '-' + exerciseIndex">{{ exercise.name }}</h3></div><button type="button" class="text-button" [disabled]="actionsLocked()" (click)="editGroup(exercise.name, exercise.muscleGroup)"
                       [attr.aria-label]="'Editar grupo muscular de ' + exercise.name">{{ exercise.muscleGroup ? 'Editar grupo' : 'Asignar grupo' }}</button></div>
-                    <p class="muscle-group">Grupo muscular: <strong>{{ exercise.muscleGroup || 'Sin especificar' }}</strong></p>
-                    <ul>
+                    <p class="muscle-group">Grupo muscular: <strong>{{ exercise.muscleGroup || 'Sin especificar' }}</strong><span>{{ exercise.rows.length }} {{ exercise.rows.length === 1 ? 'serie' : 'series' }}</span></p>
+                    <div class="series-table-region" role="region" tabindex="0" [attr.aria-labelledby]="'weekly-exercise-' + training.id + '-' + exerciseIndex">
+                    <table class="series-table">
+                      <caption class="sr-solo">Series de {{ exercise.name }}: repeticiones, carga, RM, comentarios y observaciones</caption>
+                      <thead><tr><th scope="col">Serie</th><th scope="col">Reps</th><th scope="col">Carga</th><th scope="col">RM</th><th scope="col">Comentarios</th><th scope="col">Observaciones</th></tr></thead>
+                      <tbody>
                       @for (row of exercise.rows; track row.orden) {
-                        <li><div class="series"><strong>Serie {{ row.nroSerie }} @if (row.isOneRepMax) { <span class="badge">RM</span> }</strong><span>{{ row.reps === null ? 'Reps sin registrar' : row.reps + ' reps' }} · {{ loadLabel(row) }}</span></div>
-                          @if (row.incompleta) { <p class="incomplete">Serie incompleta</p> }
-                          @if (row.comments) { <p class="note"><strong>Comentarios:</strong> {{ row.comments }}</p> }
-                          @if (row.observations) { <p class="note"><strong>Observaciones:</strong> {{ row.observations }}</p> }
-                        </li>
+                        <tr [class.incomplete-row]="row.incompleta">
+                          <th scope="row"><span class="series-number">{{ row.nroSerie }}</span>@if (row.incompleta) { <span class="incomplete">Incompleta</span> }</th>
+                          <td class="numeric">{{ row.reps ?? 'Sin dato' }}</td>
+                          <td class="load">{{ loadLabel(row) }}</td>
+                          <td>@if (row.isOneRepMax) { <span class="badge">RM</span> } @else { <span class="missing" aria-label="Sin marca RM">—</span> }</td>
+                          <td class="note">{{ row.comments || '—' }}</td>
+                          <td class="note observations">{{ row.observations || '—' }}</td>
+                        </tr>
                       }
-                    </ul>
+                      </tbody>
+                    </table>
+                    </div>
                   </article>
                 }
               </div>

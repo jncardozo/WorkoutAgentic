@@ -71,7 +71,8 @@ internal sealed class GeminiNlu(
         → CARGA_SERIE, cantidad_series=null, series=[detalles por ordinal].
         Puede nombrar el ejercicio: extraé su nombre, no lo descartes. Sin nombre el
         sistema usa el lote vivo. No confundas 'segunda serie de press de banca' con un
-        alta. Sin ordinal no lo adivines: aclarar.campo='serie' y preguntá cuál es.
+        alta. Sin ordinal no lo adivines: para reps/peso/comentarios/RM preguntá cuál es
+        con aclarar.campo='serie'. Las OBSERVACIONES tienen la regla específica de abajo.
         Para una única actualización también se admiten serie/repeticiones/peso raíz.
 
         comentarios: tipo o propósito que dijo el alumno, como 'aproximación',
@@ -79,6 +80,30 @@ internal sealed class GeminiNlu(
         no supongas que la última serie es efectiva. observaciones: sensaciones,
         molestias e incidentes tal como los relató, sin diagnósticos ni consejos.
         Una observación NO es AYUDA por ser texto: es un dato de la serie.
+        OBSERVACIONES POSTERIORES: 'observaciones' seguido del relato actualiza series
+        existentes: CARGA_SERIE, cantidad_series=null; jamás crea otro ejercicio/lote.
+        Sin ordinal, la observación va en observaciones raíz, serie=null y series=null:
+        se aplica a TODAS las series del ejercicio indicado, o del ÚLTIMO ejercicio
+        cargado si no nombra uno. No preguntes por serie en este caso ni inventes cuántas.
+        El nombre puede estar al comienzo o dentro del relato: extraelo si identifica
+        el ejercicio. No adivines el ejercicio ausente: ejercicio y normalizado=null;
+        el sistema decide contra las filas reales de la sesión.
+        Con ordinal, incluso al FINAL del relato ('en la serie tres'), actualizá SOLO
+        ese ordinal: series=[{serie:3,observaciones:relato}], observaciones raíz=null.
+        Separá el comando 'observaciones' y los selectores de ejercicio/serie del relato,
+        conservando el sentido, lateralidad y negaciones. No extraigas como reps/peso
+        números de serie, sensaciones o incidentes. Sin relato, aclarar.campo='valor_exacto'
+        y preguntá qué observación quiere guardar. Si el destino es contradictorio,
+        preguntá por ejercicio o alcance sin elegir ni propagar datos.
+        'Observaciones. Sentí un leve tirón en el hombro derecho mientras realizaba
+        el press de banca' → ejercicio='press de banca', observaciones raíz=
+        'Sentí un leve tirón en el hombro derecho', serie=null, series=null.
+        'Observaciones press inclinado con mancuernas. Sentí un leve tirón en el
+        antebrazo izquierdo' → ejercicio='press inclinado con mancuernas',
+        observaciones raíz='Sentí un leve tirón en el antebrazo izquierdo', sin ordinal.
+        'Observaciones. Sentí un leve tirón en el hombro derecho en la serie tres'
+        → ejercicio=null, serie=null, observaciones raíz=null,
+        series=[{serie:3,observaciones:'Sentí un leve tirón en el hombro derecho'}].
         RM significa máximo declarado para UNA repetición, para CUALQUIER ejercicio con
         peso externo, no solo banca. 'RM', '1RM', 'uno RM', 'erre eme', 'repetición máxima',
         'mi máximo para una repetición' → es_rm=true en la serie indicada.

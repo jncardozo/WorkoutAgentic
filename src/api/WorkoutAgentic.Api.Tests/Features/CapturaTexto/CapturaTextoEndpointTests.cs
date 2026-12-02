@@ -312,6 +312,44 @@ public class CapturaTextoEndpointTests : IDisposable
         Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<CapturasDbContext>().CaptureUsage.CountAsync());
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Press inclinado con mancuernas", null)]
+    [InlineData(null, 3)]
+    public async Task CapturarTexto_ObservationsAfterCapture_ReturnsUpdatedGridWithCorrectTargets(string? exercise, int? ordinal)
+    {
+        // Synthetic NLU; HTTP authorization, session application and grid projection are real.
+        using var client = await Client();
+        foreach (var name in new[] { "Press inclinado con mancuernas", "Press de banca" })
+        {
+            var text = $"{name} cuatro series de doce con veinte kilos";
+            var entities = new EntidadesNlu(name, null, 4, 12, 20, Unidad.Kg, null, null, null, null, name);
+            _nlu.Guion(text, new(text, Clasif(IntentoCaptura.CargaEjercicio), entities, null));
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = text })).StatusCode);
+        }
+        const string note = "Sentí un leve tirón en el hombro derecho";
+        var command = $"Observaciones {exercise}. {note}" + (ordinal is { } n ? $" en la serie {n}" : "");
+        var observations = new EntidadesNlu(exercise, null, null, null, null, null, null, null, null, null,
+            exercise, Observations: ordinal is null ? note : null,
+            Series: ordinal is { } number ? [new(number, Observations: note)] : null);
+        _nlu.Guion(command, new(command, Clasif(IntentoCaptura.CargaSerie), observations, null));
+
+        var response = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = command });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var rows = Deserialize(await response.Content.ReadAsStringAsync()).Respuesta.Sesion!.Filas!;
+        Assert.Equal(8, rows.Count);
+        var changed = rows.Where(row => row.Observations is not null).ToList();
+        Assert.Equal(ordinal is null ? 4 : 1, changed.Count);
+        Assert.All(changed, row =>
+        {
+            Assert.Equal(exercise ?? "Press de banca", row.EjercicioCanonico);
+            Assert.Equal(note, row.Observations);
+            if (ordinal is not null) Assert.Equal(ordinal, row.NroSerie);
+        });
+        Assert.All(rows, row => { Assert.Equal(12, row.Reps); Assert.Equal(20, row.PesoKg); });
+    }
+
     // ─── Ayudas ────────────────────────────────────────────────────────────────
 
     private Task<HttpClient> Client() => AuthTestClient.ForSeededStudent(_factory);

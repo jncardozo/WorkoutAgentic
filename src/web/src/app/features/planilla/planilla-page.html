@@ -70,7 +70,7 @@
           [error]="fallaHistorial()?.detalle ?? fallaHistorial()?.titulo ?? null" (opened)="alternarHistorial()"
           (closed)="historialAbierto.set(false)" (selected)="verPlanillaHistorial($event)" (retry)="retryHistory()"
           (renamed)="renamedTraining($event)" (removed)="removedTraining($event)" (weeklyReport)="openWeeklyReport($event)" />
-        <button type="button" class="btn refresh-training" [disabled]="mobileLocked()" (click)="recargar()" aria-label="Actualizar entrenamiento" title="Actualizar datos desde la app">
+        <button type="button" class="btn refresh-training" [disabled]="inlineLocked()" (click)="recargar()" aria-label="Actualizar entrenamiento" title="Actualizar datos desde la app">
           <svg class="icono" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
           </svg>
@@ -93,9 +93,9 @@
           <div id="capture-session-notice" class="banner banner-aviso capture-session-notice" role="status" aria-live="polite">
             <div><strong>Tu sesión está pausada por inactividad</strong><p>Lo que ya cargaste sigue guardado. Retomá la sesión antes de dictar o enviar tu entrenamiento.</p></div>
             <button type="button" class="btn-enviar resume-capture" (click)="resumeCapture()"
-              [disabled]="resumingCapture() || checkingCapture() || capturaEnCurso() || accionEnCurso() || mobileLocked() || filaEditandoId() !== null || altaAbierta()"
+              [disabled]="resumingCapture() || checkingCapture() || capturaEnCurso() || accionEnCurso() || inlineLocked() || filaEditandoId() !== null || altaAbierta()"
               [attr.aria-busy]="resumingCapture()">{{ resumingCapture() ? 'Retomando sesión…' : 'Retomar sesión' }}</button>
-            @if (mobileLocked() || filaEditandoId() !== null || altaAbierta()) { <p>Guardá o cancelá los cambios de tus series para retomar la sesión.</p> }
+            @if (inlineLocked() || filaEditandoId() !== null || altaAbierta()) { <p>Guardá o cancelá los cambios de tus series para retomar la sesión.</p> }
             @if (resumeError(); as message) { <p role="alert">{{ message }}</p> }
           </div>
         }
@@ -111,7 +111,7 @@
             placeholder="Ej.: press de banca, 3 series de 10 con 20 kg"
             aria-label="Ejercicio a dictar"
             [value]="borradorCaptura()"
-            [readOnly]="captureUnavailable() || capturaEnCurso() || mobileLocked()"
+            [readOnly]="captureUnavailable() || capturaEnCurso() || inlineLocked()"
             [attr.aria-describedby]="capturePaused() ? 'capture-session-notice' : checkingCapture() ? 'capture-checking' : null"
             (input)="borradorCaptura.set($any($event.target).value)"
             (keydown.enter)="$event.preventDefault(); enviarCaptura()"
@@ -119,7 +119,7 @@
           <span class="ayuda-enter" aria-hidden="true">Enter para enviar</span>
         </div>
         <button type="button" class="clear-capture" (click)="clearCaptureDraft()"
-          [disabled]="resumingCapture() || capturaEnCurso() || mobileLocked() || (!borradorCaptura().length && !dictado.escuchando())"
+          [disabled]="resumingCapture() || capturaEnCurso() || inlineLocked() || (!borradorCaptura().length && !dictado.escuchando())"
           title="Borrar el texto para volver a escribir o dictar">
           <svg class="icono icono-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 14 9-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H9l-5-4a2 2 0 0 1 0-2Zm4-5 9 8M13 20h8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           Borrar texto
@@ -135,7 +135,7 @@
               class="btn btn-mic"
               [class.escuchando]="dictado.escuchando()"
               (click)="alternarDictado()"
-              [disabled]="captureUnavailable() || capturaEnCurso() || mobileLocked()"
+              [disabled]="captureUnavailable() || capturaEnCurso() || inlineLocked()"
               [attr.aria-pressed]="dictado.escuchando()"
               [attr.aria-label]="dictado.escuchando() ? 'Detener dictado por voz' : 'Dictar por voz'"
               [title]="dictado.escuchando() ? 'Detener el dictado' : 'Dictar por voz'"
@@ -150,7 +150,7 @@
             type="button"
             class="btn-enviar"
             (click)="enviarCaptura()"
-            [disabled]="captureUnavailable() || capturaEnCurso() || dictado.escuchando() || mobileLocked()"
+            [disabled]="captureUnavailable() || capturaEnCurso() || dictado.escuchando() || inlineLocked()"
             [attr.aria-busy]="capturaEnCurso()"
           >
             @if (capturaEnCurso()) {
@@ -165,7 +165,7 @@
           </button>
         </div>
       </div>
-      @if (mobileLocked()) { <p class="meta-captura" role="status">Guardá o cancelá los cambios de tus series para seguir dictando.</p> }
+      @if (inlineLocked()) { <p class="meta-captura" role="status">Guardá o cancelá los cambios de tus series para seguir dictando.</p> }
       @if (capturaEnCurso()) {
         <p class="capture-loading" role="status" aria-live="polite" aria-atomic="true">
           Cargando tus series en la cuadrícula…
@@ -284,15 +284,13 @@
           @if (cuadriculaEditable()) {
             <div class="session-actions" role="group" aria-label="Acciones del entrenamiento">
               <div class="session-primary-actions">
-                @if (!showMobileCards()) {
                 <button type="button" class="btn btn-primario" (click)="openTrainingEditor()"
                   [disabled]="viva.filas.length === 0 || accionEnCurso() || capturaEnCurso()">Editar entrenamiento</button>
-                }
                 <button
                   type="button"
                   class="btn-enviar btn-agregar"
                   (click)="abrirAlta()"
-                  [disabled]="altaAbierta() || filasPendientesDeDatos().length > 0 || mobileLocked()"
+                  [disabled]="altaAbierta() || filasPendientesDeDatos().length > 0 || inlineLocked()"
                   [title]="filasPendientesDeDatos().length > 0 ? 'Completá las series del ejercicio actual antes de agregar filas' : null"
                 >
                   <svg class="icono-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -316,7 +314,7 @@
                       type="button"
                       class="btn-enlace btn-eliminar"
                       (click)="pedirBorradoTotal()"
-                      [disabled]="accionEnCurso() || filaEditandoId() !== null || altaAbierta() || mobileLocked()"
+                      [disabled]="accionEnCurso() || filaEditandoId() !== null || altaAbierta() || inlineLocked()"
                     >
                       Eliminar todos
                     </button>
@@ -352,20 +350,9 @@
           @if (viva.filas.length === 0) {
             <p class="vacia">Todavía no hay series.</p>
           } @else {
-            @if (mobileLayout()) {
-              <div class="mobile-view-switch" role="group" aria-label="Vista de las series">
-                <button type="button" [class.active]="mobileView() === 'cards'" [attr.aria-pressed]="mobileView() === 'cards'"
-                  [disabled]="mobileSaving() || filaEditandoId() !== null || altaAbierta()" (click)="changeMobileView('cards')">Tarjetas</button>
-                <button type="button" [class.active]="mobileView() === 'grid'" [attr.aria-pressed]="mobileView() === 'grid'"
-                  [disabled]="mobileSaving() || filaEditandoId() !== null || altaAbierta()" (click)="changeMobileView('grid')">Grilla</button>
-              </div>
-            }
-            @if (showMobileCards()) {
-              <app-training-editor #mobileTrainingEditor [embedded]="true" [rows]="viva.filas" [studentId]="alumnoId()" [sessionId]="viva.id"
-                [disabled]="!cuadriculaEditable() || accionEnCurso() || capturaEnCurso() || altaAbierta() || dictado.escuchando() || confirmationOpen()"
-                (dirtyChange)="mobileDraftChanged($event)" (savingChange)="mobileSaving.set($event)"
-                (saved)="savedMobileTraining($event)" (removed)="removeMobileSeries($event)" />
-            } @else {
+            <p class="grid-edit-hint" role="status">{{ accionEnCurso() && inlineLocked() ? 'Guardando cambios…' : 'Tocá el lápiz para editar. Los cambios se guardan al salir de la grilla.' }}</p>
+            <fieldset #exerciseGrid class="exercise-grids" [disabled]="accionEnCurso() || capturaEnCurso()">
+              <legend class="sr-solo">Series de entrenamiento</legend>
             @for (group of exerciseGroups(); track group.key) {
               <details class="exercise-card" open [attr.aria-labelledby]="'exercise-' + group.key">
                 <summary class="exercise-card-header">
@@ -413,11 +400,16 @@
                                 (input)="actualizarBorradorEdicion('serie', $any($event.target).value)"
                               />
                             } @else {
-                              <button type="button" class="row-edit" [disabled]="!cuadriculaEditable()" (click)="abrirEdicion(fila)"
-                                [attr.aria-label]="'Editar serie ' + fila.nroSerie + ' de ' + etiquetaEjercicio(fila)">
+                              <div class="series-edit-control">
                                 <span class="chip">{{ fila.nroSerie }}</span>
-                                @if (cuadriculaEditable()) { <span class="row-edit-label">Editar</span> }
-                              </button>
+                                @if (cuadriculaEditable()) {
+                                  <button type="button" class="row-edit" [disabled]="inlineLocked()" (click)="abrirEdicion(fila)"
+                                    [attr.aria-label]="'Editar serie ' + fila.nroSerie + ' de ' + etiquetaEjercicio(fila)"
+                                    title="Editar serie">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 6Z" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                  </button>
+                                }
+                              </div>
                             }
                           </td>
                           <td class="num">
@@ -496,9 +488,6 @@
                                 </div>
                               </div>
                             } @else if (cuadriculaEditable()) {
-                              <button type="button" class="btn-enlace" (click)="abrirEdicion(fila)">
-                                Editar
-                              </button>
                               @if (filaEnConfirmacion() === fila.id) {
                                 <button type="button" class="btn-enlace btn-eliminar" (click)="eliminarFila(fila)">
                                   ¿Borrarla?
@@ -525,7 +514,7 @@
                 </div>
               </details>
             }
-            }
+            </fieldset>
           }
 
           <!-- Alta manual de fila (panel del prototipo) -->
@@ -608,7 +597,7 @@
               <button
                 type="button"
                 class="btn-confirmar"
-                [disabled]="viva.filas.length === 0 || accionEnCurso() || capturaEnCurso() || mobileLocked()"
+                [disabled]="viva.filas.length === 0 || accionEnCurso() || capturaEnCurso() || inlineLocked()"
                 (click)="requestConfirmation()"
               >
                 <svg class="icono-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

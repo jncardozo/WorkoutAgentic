@@ -2,26 +2,20 @@
 
 ## Interacción
 
-**Prueba móvil ADR-0058:** hasta 767 px la pantalla principal ofrece tarjetas de
-series con edición directa de reps/peso, RM visible y notas desplegables. Los
-grupos se abren inicialmente. «Tarjetas / Grilla» permite volver al formato
-anterior; desktop mantiene tabla con «Editar» en la primera columna. Se reutiliza
-el editor múltiple en modo embebido, sin cambios de API.
+**Grilla única ADR-0070:** móvil y escritorio muestran la misma grilla agrupada
+por ejercicio, sin selector de vistas ni tarjetas de edición embebidas. La prueba
+de ADR-0058/0059 queda retirada. El editor completo conserva su guardado explícito.
 
-Las tarjetas móviles no muestran «Ejercicio y número de serie» (ADR-0059): nombre
-y ordinal siguen visibles y se conservan al guardar. Para corregirlos se usa la
-grilla o el editor completo, que mantienen sus controles de identidad.
+El lápiz circular junto al número de serie abre la edición inline. Al hacer clic,
+tocar o mover el foco fuera del conjunto de grillas se guarda la fila modificada.
+Pasar entre campos, tocar otra tabla o desplazarla no guarda. Salir sin cambios
+cierra la edición sin petición. Guardar y Cancelar siguen disponibles. Una falla
+conserva el borrador, muestra el error y permite corregir o reintentar con Guardar.
+Durante la edición se protegen los datos de capturas, refrescos y operaciones que
+los reemplazan; durante el envío se bloquean los campos y las solicitudes duplicadas.
+Guardar una fila no confirma la planilla.
 
-Las tarjetas muestran «Sin guardar» al modificar datos. La barra inferior fija
-ofrece Cancelar/Guardar cambios y acompaña el teclado. El guardado es explícito;
-los errores conservan el borrador. Cancelar, cambiar de vista o salir solicita
-descarte. Mientras hay cambios se pausa la encuesta y se bloquean las operaciones
-que reemplazarían esos datos. La eliminación individual pide confirmación y
-requiere no tener borradores. Cambiar de ancho no descarta una edición pendiente.
-La grilla queda disponible durante la prueba y el diseño nuevo puede retirarse.
-
-Las siguientes reglas del editor de pantalla completa y la grilla se conservan
-cuando se eligen esas vistas:
+Reglas del editor de pantalla completa y de la grilla:
 
 - Botón «Editar entrenamiento» encima de la tabla, sin desplazamiento lateral.
   Visible solo en EnCurso/Lista y habilitado con filas y sin otra operación activa.
@@ -39,7 +33,7 @@ cuando se eligen esas vistas:
   conservando el orden de las series dentro del ejercicio y todos los datos.
   El detalle del snapshot confirmado se consulta en los reportes en modo de solo
   lectura; la vista «Planilla confirmada» no duplica las tarjetas (ADR-0057).
-- El número de serie y «Editar» activan la edición inline de esa fila en la
+- El lápiz junto al número de serie activa la edición inline de esa fila en la
   cuadrícula, sin abrir el editor múltiple. El nombre se edita en un campo
   adicional de esa serie. Guardar usa el PUT individual y vuelve a agrupar con los
   datos recibidos; Cancelar descarta solo el borrador de esa fila.
@@ -133,7 +127,8 @@ operación. Quitar la marca conserva los demás datos. Se congela al confirmar.
 6. Cancelar no persiste; fallar el envío conserva los campos del borrador.
 7. Una serie pendiente se puede completar sin crear otra ni modificar otros datos.
 8. En anchos de 320/360 px no hay scroll horizontal y las acciones siguen accesibles.
-9. «Editar» muestra campos inline y guarda solo esa fila, sin abrir otra vista.
+9. El lápiz muestra campos inline y guarda solo esa fila al salir de la grilla
+   o pulsar Guardar, sin abrir otra vista. Cancelar descarta el borrador.
 10. Cada ejercicio aparece una vez como cabecera; sus filas conservan reps, peso,
     comentarios, observaciones y acciones. Agrupar no modifica datos persistidos.
 11. En móvil el scroll horizontal queda dentro de cada tabla y su cabecera sigue

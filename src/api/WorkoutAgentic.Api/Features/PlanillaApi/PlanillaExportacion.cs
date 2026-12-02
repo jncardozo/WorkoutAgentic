@@ -431,7 +431,7 @@ internal static partial class PlanillaArchivoFactory
         return BuildPdf(contenidos);
     }
 
-    private static byte[] BuildPdf(byte[][] contenidos)
+    private static byte[] BuildPdf(byte[][] contenidos, bool useBoldFont = false)
     {
         var objetos = new List<byte[]>
         {
@@ -439,13 +439,16 @@ internal static partial class PlanillaArchivoFactory
             Array.Empty<byte>(),
             Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
         };
+        if (useBoldFont)
+            objetos.Add(Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
         var idsPagina = new List<int>();
         foreach (var contenido in contenidos)
         {
             var idPagina = objetos.Count + 1;
             var idContenido = idPagina + 1;
             idsPagina.Add(idPagina);
-            objetos.Add(Ascii($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {idContenido} 0 R >>"));
+            var fonts = useBoldFont ? "/F1 3 0 R /F2 4 0 R" : "/F1 3 0 R";
+            objetos.Add(Ascii($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << {fonts} >> >> /Contents {idContenido} 0 R >>"));
             objetos.Add(Ascii($"<< /Length {contenido.Length.ToString(CultureInfo.InvariantCulture)} >>\nstream\n{Encoding.ASCII.GetString(contenido)}\nendstream"));
         }
         objetos[0] = Ascii("<< /Type /Catalog /Pages 2 0 R >>");

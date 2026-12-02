@@ -63,6 +63,28 @@ describe('WeeklyReport', () => {
     expect(report.trainings[0].exercises[0].muscleGroup).toBeNull();
   });
 
+  it('asocia cada serie con reps, carga, RM y sus dos notas en columnas independientes', async () => {
+    const { component, fixture, host } = await mount();
+    component.report.set({ ...report, trainings: [{ ...report.trainings[0], exercises: [{
+      name: 'Press de banca', muscleGroup: 'Pecho', rows: [
+        { orden: 1, ejercicioCanonical: 'Press de banca', nroSerie: 3, reps: 1, pesoKg: 60, unidad: 'Kg', tiempoSeg: null,
+          incompleta: false, isOneRepMax: true, comments: 'efectiva', observations: 'Tirón en el hombro derecho' },
+        { orden: 2, ejercicioCanonical: 'Press de banca', nroSerie: 4, reps: null, pesoKg: null, unidad: null, tiempoSeg: null, incompleta: true },
+      ],
+    }] }] });
+    await fixture.whenStable();
+    const table = host.querySelector('table')!;
+    expect([...table.querySelectorAll('thead th')].map(cell => cell.textContent)).toEqual(['Serie', 'Reps', 'Carga', 'RM', 'Comentarios', 'Observaciones']);
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows[0].querySelector('th[scope="row"]')?.textContent).toBe('3');
+    expect([...rows[0].querySelectorAll('td')].map(cell => cell.textContent?.trim())).toEqual(['1', '60 kg', 'RM', 'efectiva', 'Tirón en el hombro derecho']);
+    expect(rows[1].textContent).toContain('Incompleta');
+    expect(rows[1].textContent).toContain('Sin dato');
+    expect(rows[1].textContent).not.toContain('Tirón');
+    expect(table.querySelector('caption')?.textContent).toContain('Press de banca');
+    expect(host.querySelector('.series-table-region')?.getAttribute('aria-labelledby')).toBe(host.querySelector('h3')?.id);
+  });
+
   it('conserva la etiqueta escrita cuando el guardado falla y permite cancelarla', async () => {
     const { api, component, fixture } = await mount();
     api.saveExerciseGroup.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { title: 'No pudimos guardar' } })));

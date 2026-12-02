@@ -7,12 +7,6 @@
   width: 100%;
 }
 
-.mobile-view-switch { display: flex; gap: 4px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--panel-inset); box-shadow: inset 0 1px 4px #0004; }
-.mobile-view-switch button { flex: 1; min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--texto-2); font: inherit; font-size: 14px; cursor: pointer; }
-.mobile-view-switch button.active { background: linear-gradient(135deg, #ff6a0029, #ff6a0014); border-color: #ff6a0066; color: var(--ok-texto); font-weight: 600; box-shadow: inset 0 1px 0 #ffab6626; }
-.mobile-view-switch button:focus-visible { outline: 2px solid var(--acento-suave); outline-offset: 1px; }
-.mobile-view-switch button:disabled { opacity: .5; }
-.row-edit-label { margin-left: 6px; font-size: 12px; color: var(--acento, #ff6a00); }
 
 /* ─── Vistas de falla y estados vacíos ───────────────────────────────────────═ */
 
@@ -324,32 +318,17 @@
 }
 
 .entrada-num:focus,
-.selector-ejercicio:focus,
-.entrada-crudo:focus {
+.selector-ejercicio:focus {
   border-color: var(--acento-fondo);
 }
 
 .entrada-num:disabled,
-.selector-ejercicio:disabled,
-.entrada-crudo:disabled {
+.selector-ejercicio:disabled {
   opacity: 0.4;
 }
 
 .selector-ejercicio {
   min-width: 200px;
-  background: var(--panel-inset);
-  border: 1px solid var(--borde);
-  border-radius: 8px;
-  color: var(--texto);
-  padding: 6px 8px;
-  font-family: var(--tipografia-texto);
-  font-size: 13px;
-  outline: none;
-}
-
-.entrada-crudo {
-  width: 210px;
-  margin-top: 6px;
   background: var(--panel-inset);
   border: 1px solid var(--borde);
   border-radius: 8px;
@@ -577,8 +556,6 @@
 }
 .campos-alta textarea { width: 100%; resize: vertical; }
 
-.row-edit { appearance: none; background: none; border: none; color: inherit; font: inherit; text-align: left; padding: 8px 0; min-height: 44px; cursor: pointer; }
-.row-edit:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .capture-spinner {
   width: 16px;
@@ -682,3 +659,29 @@
 .rm-option { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
 .rm-option input { width: 20px; height: 20px; accent-color: var(--acento, #ff6a00); }
 .rm-cell { min-width: 120px; font-size: 12px; color: var(--acento, #ff6a00); }
+
+.exercise-grids { min-width: 0; margin: 0; padding: 0; border: 0; }
+.grid-edit-hint { margin: 0 0 12px; color: var(--texto-2); font-size: 13px; line-height: 1.5; }
+.series-edit-control { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.row-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  margin: 2px;
+  padding: 11px;
+  border: 1px solid color-mix(in srgb, var(--acento) 35%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--acento) 10%, var(--panel-inset));
+  color: var(--acento-suave);
+  cursor: pointer;
+}
+.row-edit svg { width: 20px; height: 20px; flex-shrink: 0; }
+.row-edit:hover:not(:disabled) { background: color-mix(in srgb, var(--acento) 20%, var(--panel-inset)); border-color: var(--acento); }
+.row-edit:active:not(:disabled) { background: color-mix(in srgb, var(--acento) 30%, var(--panel-inset)); }
+.row-edit:focus-visible { outline: 2px solid var(--acento-suave); outline-offset: 3px; }
+.row-edit:disabled { opacity: .45; cursor: default; }
+.exercise-grids :is(.entrada-num, .selector-ejercicio, textarea) { min-height: 44px; box-sizing: border-box; font-size: 16px; }

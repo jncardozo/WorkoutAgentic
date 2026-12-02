@@ -87,7 +87,7 @@ export class PlanillaPage {
   readonly weeklyReportWeek = signal<string | null>(null);
 
   openWeeklyReport(week: string): void {
-    if (this.mobileLocked()) {
+    if (this.inlineLocked()) {
       this.mostrarToast('Guardá o cancelá los cambios de tus series antes de abrir el reporte semanal.', true);
       this.historialAbierto.set(true);
       return;
@@ -108,43 +108,30 @@ export class PlanillaPage {
   readonly alumnoId = input.required<number>();
   readonly trainingEditorOpen = signal(false);
   private readonly trainingEditor = viewChild<TrainingEditor>('fullTrainingEditor');
-  private readonly mobileTrainingEditor = viewChild<TrainingEditor>('mobileTrainingEditor');
-  private readonly mobileMedia = window.matchMedia?.('(max-width: 767px)');
-  readonly mobileLayout = signal(this.mobileMedia?.matches ?? false);
-  readonly mobileView = signal<'cards' | 'grid'>('cards');
-  readonly mobileDirty = signal(false);
-  readonly mobileSaving = signal(false);
-  readonly mobileLocked = computed(() => this.mobileDirty() || this.mobileSaving());
-  // Mantener montados los borradores si cambia el ancho mientras se edita.
-  readonly showMobileCards = computed(() => (this.mobileLayout() && this.mobileView() === 'cards') || this.mobileLocked());
+  readonly inlineLocked = computed(() => this.filaEditandoId() !== null);
+  private readonly exerciseGrid = viewChild<ElementRef<HTMLElement>>('exerciseGrid');
+  private initialInlineDraft: BorradorFila | null = null;
+  private lastAutoSaveDraft: BorradorFila | null = null;
 
-  async changeMobileView(view: 'cards' | 'grid'): Promise<void> {
-    if (this.mobileSaving() || this.filaEditandoId() !== null || this.altaAbierta()) return;
-    if (view === this.mobileView()) return;
-    if (!(await (this.mobileTrainingEditor()?.requestLeave() ?? Promise.resolve(true)))) return;
-    this.mobileDirty.set(false);
-    this.mobileView.set(view);
-  }
-
-  mobileDraftChanged(dirty: boolean): void {
-    this.mobileDirty.set(dirty);
-    if (dirty) this.dictado.cancelar();
-  }
-
-  savedMobileTraining(response: RespuestaSesionActual): void {
-    this.mobileDirty.set(false);
-    this.mobileSaving.set(false);
-    this.sesion.set(response);
-    this.mostrarToast('Cambios guardados.');
-  }
-
-  removeMobileSeries(id: number): void {
-    const row = this.filas().find(row => row.id === id);
-    if (row) this.eliminarFila(row);
+  /** Salir con ratón, tacto o teclado guarda sin interrumpir cambios entre celdas. */
+  saveOutsideGrid(event: Event): void {
+    if (!this.inlineLocked() || this.accionEnCurso() || this.capturaEnCurso()) return;
+    const target = event.target;
+    if (!(target instanceof Node) || this.exerciseGrid()?.nativeElement.contains(target)) return;
+    const row = this.filas().find(row => row.id === this.filaEditandoId());
+    if (!row) return;
+    const draft = this.borradorEdicion();
+    if (draft === this.lastAutoSaveDraft) return;
+    if (JSON.stringify(this.borradorEdicion()) === JSON.stringify(this.initialInlineDraft)) {
+      this.cancelarEdicion();
+      return;
+    }
+    this.lastAutoSaveDraft = draft;
+    this.guardarEdicion(row);
   }
 
   openTrainingEditor(): void {
-    if (!this.cuadriculaEditable() || this.accionEnCurso() || this.capturaEnCurso() || this.mobileLocked()) return;
+    if (!this.cuadriculaEditable() || this.accionEnCurso() || this.capturaEnCurso() || this.inlineLocked()) return;
     this.dictado.cancelar();
     this.cerrarBorradores();
     this.trainingEditorOpen.set(true);
@@ -160,7 +147,7 @@ export class PlanillaPage {
     this.trainingEditorOpen.set(false);
   }
 
-  canLeave(): Promise<boolean> { return (this.trainingEditor() ?? this.mobileTrainingEditor())?.requestLeave() ?? Promise.resolve(true); }
+  canLeave(): Promise<boolean> { return this.trainingEditor()?.requestLeave() ?? Promise.resolve(!this.inlineLocked() && !this.accionEnCurso()); }
 
   private consumeBack(): boolean {
     if (this.dictado.escuchando()) { this.dictado.detener(); return true; }
@@ -171,7 +158,7 @@ export class PlanillaPage {
   }
 
   private canExit(): boolean {
-    if (this.mobileLocked() || this.filaEditandoId() !== null || this.altaAbierta()) {
+    if (this.inlineLocked() || this.altaAbierta()) {
       this.mostrarToast('Guardá o cancelá los cambios antes de salir.', true);
       return false;
     }
@@ -302,8 +289,10 @@ export class PlanillaPage {
   constructor() {
     const disconnectBackExit = inject(BackExit).connect({ consumeBack: () => this.consumeBack(), canExit: () => this.canExit() });
     inject(DestroyRef).onDestroy(disconnectBackExit);
-    const onMobileChange = (event: MediaQueryListEvent) => this.mobileLayout.set(event.matches);
-    this.mobileMedia?.addEventListener('change', onMobileChange);
+    const saveOutsideGrid = (event: Event) => this.saveOutsideGrid(event);
+    document.addEventListener('pointerdown', saveOutsideGrid);
+    document.addEventListener('click', saveOutsideGrid);
+    document.addEventListener('focusin', saveOutsideGrid);
     effect(() => {
       const session = this.sesionViva();
       untracked(() => this.updateCaptureAvailability(session));
@@ -341,7 +330,9 @@ export class PlanillaPage {
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
       if (this.inactivityTimer !== null) clearTimeout(this.inactivityTimer);
-      this.mobileMedia?.removeEventListener('change', onMobileChange);
+      document.removeEventListener('pointerdown', saveOutsideGrid);
+      document.removeEventListener('click', saveOutsideGrid);
+      document.removeEventListener('focusin', saveOutsideGrid);
       this.dictado.cancelar();
       this.detenerEncuesta();
       this.clearCaptureMessage();
@@ -354,7 +345,7 @@ export class PlanillaPage {
   // ─── Carga y encuesta (la cuadrícula se actualiza sola, arquitectura S7) ────
 
   recargar(): void {
-    if (this.mobileLocked()) return;
+    if (this.inlineLocked() || this.accionEnCurso()) return;
     this.fallaAccion.set(null);
     this.cargar(this.alumnoId());
   }
@@ -370,7 +361,7 @@ export class PlanillaPage {
     this.planillaApi.sesionActual(alumnoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (respuesta) => {
         if (version !== this.sessionReadVersion) return;
-        if (!this.trainingEditorOpen() && !this.mobileLocked() && this.filaEditandoId() === null && !this.altaAbierta()
+        if (!this.trainingEditorOpen() && !this.inlineLocked() && !this.altaAbierta()
           && !this.capturaEnCurso() && !this.resumingCapture() && !this.accionEnCurso()) this.sesion.set(respuesta);
         this.updateCaptureAvailability(respuesta.sesion);
         this.checkingCapture.set(false);
@@ -430,7 +421,7 @@ export class PlanillaPage {
   resumeCapture(): void {
     this.checkInactivityDeadline();
     if (!this.capturePaused() || this.checkingCapture() || this.resumingCapture() || this.capturaEnCurso()
-      || this.accionEnCurso() || this.mobileLocked() || this.filaEditandoId() !== null || this.altaAbierta()) return;
+      || this.accionEnCurso() || this.inlineLocked() || this.altaAbierta()) return;
     ++this.sessionReadVersion;
     this.resumingCapture.set(true);
     this.resumeError.set(null);
@@ -469,9 +460,8 @@ export class PlanillaPage {
   /** Encuesta pausada mientras hay borrador local abierto: el refresco no pisa. */
   private encuestar(alumnoId: number): void {
     if (
-      this.filaEditandoId() !== null
+      this.inlineLocked()
       || this.trainingEditorOpen()
-      || this.mobileLocked()
       || this.altaAbierta()
       || this.planillaConfirmada()
       || this.accionEnCurso()
@@ -494,7 +484,7 @@ export class PlanillaPage {
    */
   enviarCaptura(): void {
     this.checkInactivityDeadline();
-    if (this.captureUnavailable() || this.mobileLocked() || this.capturaEnCurso() || this.dictado.escuchando()) {
+    if (this.captureUnavailable() || this.inlineLocked() || this.capturaEnCurso() || this.dictado.escuchando()) {
       return;
     }
 
@@ -533,7 +523,7 @@ export class PlanillaPage {
 
   /** Descarta solo el texto local; cancelar primero evita conservar un final pendiente. */
   clearCaptureDraft(): void {
-    if (this.resumingCapture() || this.capturaEnCurso() || this.mobileLocked()) return;
+    if (this.resumingCapture() || this.capturaEnCurso() || this.inlineLocked()) return;
     this.dictado.cancelar();
     this.borradorCaptura.set('');
     this.dictado.fallo.set(null);
@@ -546,7 +536,7 @@ export class PlanillaPage {
    * enviar. Si ya está escuchando, alterna a detener.
    */
   alternarDictado(): void {
-    if (this.mobileLocked()) return;
+    if (this.inlineLocked() || this.accionEnCurso()) return;
     if (this.capturaEnCurso()) return;
     if (this.dictado.escuchando()) {
       this.dictado.detener();
@@ -565,7 +555,7 @@ export class PlanillaPage {
   // ─── Alta de fila (POST: fila completa, ADR-0007 S3) ────────────────────────
 
   abrirAlta(): void {
-    if (this.mobileLocked()) return;
+    if (this.inlineLocked() || this.accionEnCurso()) return;
     this.filaEditandoId.set(null);
     this.borradorEdicion.set(null);
     this.fallaAccion.set(null);
@@ -708,6 +698,8 @@ export class PlanillaPage {
   // ─── Edición de fila (PUT: reemplazo completo, ADR-0007 S2) ─────────────────
 
   abrirEdicion(fila: FilaParcialVista): void {
+    if (!this.cuadriculaEditable() || this.accionEnCurso() || this.capturaEnCurso() || this.inlineLocked()) return;
+    this.dictado.cancelar();
     this.altaAbierta.set(false);
     this.borradorAlta.set(null);
     this.filaEnConfirmacion.set(null);
@@ -725,6 +717,8 @@ export class PlanillaPage {
       comments: fila.comments ?? '',
       observations: fila.observations ?? '',
     });
+    this.initialInlineDraft = this.borradorEdicion();
+    this.lastAutoSaveDraft = null;
   }
 
   cancelarEdicion(): void {
@@ -735,7 +729,7 @@ export class PlanillaPage {
 
   guardarEdicion(fila: FilaParcialVista): void {
     const borrador = this.borradorEdicion();
-    if (!borrador || this.filaEditandoId() !== fila.id) {
+    if (!this.cuadriculaEditable() || this.accionEnCurso() || this.capturaEnCurso() || !borrador || this.filaEditandoId() !== fila.id) {
       return;
     }
 
@@ -770,6 +764,7 @@ export class PlanillaPage {
       isOneRepMax: borrador.isOneRepMax,
     };
 
+    ++this.sessionReadVersion;
     this.ejecutar(
       this.planillaApi.editarFila(fila.id, comando),
       (respuesta) => {
@@ -820,7 +815,7 @@ export class PlanillaPage {
   }
 
   eliminarFila(fila: FilaParcialVista): void {
-    if (this.mobileLocked()) return;
+    if (this.inlineLocked() || this.accionEnCurso()) return;
     this.ejecutar(
       this.planillaApi.eliminarFila(fila.id),
       (respuesta) => {
@@ -832,7 +827,7 @@ export class PlanillaPage {
   }
 
   pedirBorradoTotal(): void {
-    if (this.mobileLocked()) return;
+    if (this.inlineLocked() || this.accionEnCurso()) return;
     this.borrarTodasEnConfirmacion.set(true);
   }
 
@@ -841,7 +836,7 @@ export class PlanillaPage {
   }
 
   eliminarTodasLasFilas(): void {
-    if (this.mobileLocked()) return;
+    if (this.inlineLocked() || this.accionEnCurso()) return;
     this.ejecutar(
       this.planillaApi.eliminarTodasLasFilas(this.alumnoId()),
       (respuesta) => {
@@ -858,7 +853,7 @@ export class PlanillaPage {
 
   requestConfirmation(): void {
     if (!this.cuadriculaEditable() || !this.filas().length || this.sesionViva()?.aclaracion
-      || this.accionEnCurso() || this.capturaEnCurso() || this.mobileLocked()) return;
+      || this.accionEnCurso() || this.capturaEnCurso() || this.inlineLocked()) return;
     this.confirmationSessionId = this.sesionViva()!.id;
     this.confirmationRowsKey = JSON.stringify(this.filas());
     this.fallaAccion.set(null);
@@ -872,7 +867,7 @@ export class PlanillaPage {
   }
 
   confirmar(): void {
-    if (!this.confirmationOpen() || this.accionEnCurso() || this.capturaEnCurso() || this.mobileLocked()) return;
+    if (!this.confirmationOpen() || this.accionEnCurso() || this.capturaEnCurso() || this.inlineLocked()) return;
     if (!this.cuadriculaEditable() || !this.filas().length || this.sesionViva()?.aclaracion
       || this.sesionViva()?.id !== this.confirmationSessionId
       || JSON.stringify(this.filas()) !== this.confirmationRowsKey) {
@@ -995,7 +990,7 @@ export class PlanillaPage {
   }
 
   verPlanillaHistorial(planilla: PlanillaConfirmadaVista): void {
-    if (this.mobileLocked()) {
+    if (this.inlineLocked()) {
       this.mostrarToast('Guardá o cancelá los cambios de tus series antes de abrir otro entrenamiento.', true);
       return;
     }

@@ -16,8 +16,6 @@ import {
 import { DictadoVoz, FABRICA_RECONOCEDOR } from './dictado-voz';
 import { PlanillaPage } from './planilla-page';
 import { BackExit } from '../../core/back-exit';
-import { TrainingEditor } from './training-editor';
-import { By } from '@angular/platform-browser';
 
 const CATALOGO = [
   { id: 11, nombreCanonico: 'Press banca', grupoMuscular: 'Pecho', usaPeso: true, usaTiempo: false },
@@ -223,8 +221,10 @@ describe('PlanillaPage', () => {
   });
 
   it('comprueba la sesión al volver a la app y conserva los borradores del editor', async () => {
-    const { fixture, page, editor, stub } = await mobileSetup();
-    page.borradorCaptura.set('Mi entrenamiento pendiente'); editor.update(5, 'weight', '65');
+    const stub = stubPlanilla(respuesta(sesion())); const fixture = await montar(stub);
+    const page = fixture.componentInstance;
+    page.abrirEdicion(page.filas()[0]);
+    page.borradorCaptura.set('Mi entrenamiento pendiente'); page.actualizarBorradorEdicion('peso', '65');
     await fixture.whenStable();
     const rows = page.sesion();
     const pending = new Subject<RespuestaSesionActual>(); stub.sesionActual.mockReturnValueOnce(pending);
@@ -235,7 +235,7 @@ describe('PlanillaPage', () => {
     await fixture.whenStable();
     expect(page.capturePaused()).toBe(true);
     expect(page.sesion()).toBe(rows);
-    expect(page.mobileDirty()).toBe(true);
+    expect(page.borradorEdicion()?.peso).toBe('65');
     expect(page.borradorCaptura()).toBe('Mi entrenamiento pendiente');
     expect(boton(fixture, 'Retomar sesión').disabled).toBe(true);
   });
@@ -317,75 +317,138 @@ describe('PlanillaPage', () => {
     page.pantallaReportes.set('seleccion');
     expect(actions.consumeBack()).toBe(true);
     expect(page.pantallaReportes()).toBeNull();
-    page.mobileDirty.set(true);
+    page.abrirEdicion(page.filas()[0]);
     expect(actions.canExit()).toBe(false);
     expect(page.toast()?.texto).toContain('Guardá o cancelá');
-    page.mobileDirty.set(false);
+    page.cancelarEdicion();
     page.accionEnCurso.set(true);
     expect(actions.canExit()).toBe(false);
     expect(page.toast()?.texto).toContain('termine la operación');
   });
 
-  async function mobileSetup() {
-    const stub = stubPlanilla(respuesta(sesion()));
-    const fixture = await montar(stub);
-    const page = fixture.componentInstance;
-    page.mobileLayout.set(true);
-    await fixture.whenStable();
-    const editor = fixture.debugElement.query(By.directive(TrainingEditor)).componentInstance as TrainingEditor;
-    return { fixture, page, editor, stub };
-  }
-
-  it('en móvil muestra edición directa y permite volver a la grilla', async () => {
-    const { fixture, page } = await mobileSetup();
-    expect(fixture.nativeElement.querySelector('.editor.embedded')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.cuadricula')).toBeNull();
-    await page.changeMobileView('grid'); await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('.editor.embedded')).toBeNull();
+  it('muestra únicamente la grilla sin selector ni tarjetas embebidas', async () => {
+    const fixture = await montar(stubPlanilla(respuesta(sesion())));
     expect(fixture.nativeElement.querySelector('.cuadricula')).not.toBeNull();
-    await page.changeMobileView('cards'); await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('.editor.embedded')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.mobile-view-switch')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-training-editor')).toBeNull();
   });
 
-  it('en móvil protege borradores de capturas, confirmación y refrescos en vuelo', async () => {
-    const { fixture, page, editor, stub } = await mobileSetup();
+  it('protege la edición inline de capturas, confirmación y refrescos en vuelo', async () => {
+    const stub = stubPlanilla(respuesta(sesion())); const fixture = await montar(stub);
+    const page = fixture.componentInstance;
     const inFlight = new Subject<RespuestaSesionActual>();
-    stub.sesionActual.mockReturnValueOnce(inFlight);
-    page.recargar();
-    editor.update(5, 'weight', '80'); await fixture.whenStable();
+    stub.sesionActual.mockReturnValueOnce(inFlight); page.recargar();
+    page.abrirEdicion(page.filas()[0]); page.actualizarBorradorEdicion('peso', '80');
+    await fixture.whenStable();
     inFlight.next(respuesta(sesion({ filas: [fila({ pesoKg: 99 })] }))); inFlight.complete();
     expect(page.filas()[0].pesoKg).toBe(45);
-    expect(editor.drafts()[0].weight).toBe('80');
+    expect(page.borradorEdicion()?.peso).toBe('80');
     page.borradorCaptura.set('Remo 2 series'); page.enviarCaptura(); page.requestConfirmation();
     expect(stub.capturarTexto).not.toHaveBeenCalled();
     expect(page.confirmationOpen()).toBe(false);
     expect(fixture.nativeElement.querySelector('.refresh-training').disabled).toBe(true);
   });
 
-  it('cambiar a grilla pregunta por borradores y cancelar mantiene las tarjetas', async () => {
-    const { fixture, page, editor } = await mobileSetup();
-    editor.update(5, 'weight', '80'); await fixture.whenStable();
-    const switching = page.changeMobileView('grid');
-    expect(editor.discardPrompt()).toBe(true);
-    editor.resolveLeave(false); await switching;
-    expect(page.mobileView()).toBe('cards');
-    expect(editor.drafts()[0].weight).toBe('80');
-    const discard = page.changeMobileView('grid');
-    editor.resolveLeave(true); await discard; await fixture.whenStable();
-    expect(page.mobileView()).toBe('grid');
-    expect(page.mobileLocked()).toBe(false);
+  it.each(['click', 'pointerdown', 'focusin'])('guarda reps, peso, RM y notas al salir de la grilla con %s', async eventType => {
+    const savedRow = fila({ reps: 1, pesoKg: 60, isOneRepMax: true, observations: 'Buen control' });
+    const stub = stubPlanilla(respuesta(sesion()));
+    stub.editarFila.mockReturnValue(of(respuesta(sesion({ filas: [savedRow] }))));
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    (fixture.nativeElement.querySelector('.row-edit') as HTMLButtonElement).click(); await fixture.whenStable();
+    escribir(fixture, 'input[aria-label="Repeticiones"]', '1');
+    escribir(fixture, 'input[aria-label="Peso en kg"]', '60');
+    const rm = fixture.nativeElement.querySelector('.rm-option input') as HTMLInputElement;
+    rm.checked = true; rm.dispatchEvent(new Event('change'));
+    escribir(fixture, 'textarea[aria-label="Observaciones"]', 'Buen control');
+    fixture.nativeElement.querySelector('.encabezado-planilla').dispatchEvent(new Event(eventType, { bubbles: true }));
+    await fixture.whenStable();
+    expect(stub.editarFila).toHaveBeenCalledExactlyOnceWith(5, expect.objectContaining({ reps: 1, pesoKg: 60, isOneRepMax: true, observations: 'Buen control' }));
+    expect(page.filas()[0]).toEqual(savedRow);
+    expect(page.filaEditandoId()).toBeNull();
+    expect(stub.confirmar).not.toHaveBeenCalled();
   });
 
-  it('al guardar tarjetas actualiza los datos y libera captura sin abrir otro editor', async () => {
-    const { fixture, page, editor, stub } = await mobileSetup();
-    stub.bulkEdit.mockReturnValue(of(respuesta(sesion({ filas: [fila({ pesoKg: 80 })] }))));
-    editor.update(5, 'weight', '80'); await fixture.whenStable();
-    editor.save(); await fixture.whenStable();
-    expect(stub.bulkEdit).toHaveBeenCalledTimes(1);
+  it('no guarda al pasar entre campos ni al desplazar o tocar dentro de otra tabla', async () => {
+    const rows = [fila(), fila({ id: 6, ejercicioCanonico: 'Remo' })];
+    const stub = stubPlanilla(respuesta(sesion({ filas: rows }))); const fixture = await montar(stub);
+    const page = fixture.componentInstance;
+    page.abrirEdicion(rows[0]); page.actualizarBorradorEdicion('reps', '10'); await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('input[aria-label="Peso en kg"]');
+    input.dispatchEvent(new Event('focusin', { bubbles: true }));
+    const tables = fixture.nativeElement.querySelectorAll('.envoltorio-tabla');
+    tables[0].dispatchEvent(new Event('scroll', { bubbles: true }));
+    tables[1].dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(stub.editarFila).not.toHaveBeenCalled();
+    expect(page.borradorEdicion()?.reps).toBe('10');
+  });
+
+  it('salir sin modificar o cancelar no envía cambios', async () => {
+    const stub = stubPlanilla(respuesta(sesion())); const fixture = await montar(stub); const page = fixture.componentInstance;
+    page.abrirEdicion(page.filas()[0]); await fixture.whenStable();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(page.filaEditandoId()).toBeNull();
+    page.abrirEdicion(page.filas()[0]); page.actualizarBorradorEdicion('reps', '10'); await fixture.whenStable();
+    (fixture.nativeElement.querySelector('.acciones-editor button:last-child') as HTMLButtonElement).click();
+    expect(page.filaEditandoId()).toBeNull();
+    expect(stub.editarFila).not.toHaveBeenCalled();
+  });
+
+  it('evita guardados duplicados y bloquea los campos durante el envío', async () => {
+    const pending = new Subject<RespuestaSesionActual>();
+    const stub = stubPlanilla(respuesta(sesion()), { editarFila: vi.fn(() => pending) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    page.abrirEdicion(page.filas()[0]); page.actualizarBorradorEdicion('peso', '80'); await fixture.whenStable();
+    for (const type of ['pointerdown', 'focusin', 'click']) document.body.dispatchEvent(new Event(type, { bubbles: true }));
+    page.guardarEdicion(page.filas()[0]); await fixture.whenStable();
+    expect(stub.editarFila).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('.exercise-grids').disabled).toBe(true);
+    expect(texto(fixture)).toContain('Guardando cambios…');
+    expect(await page.canLeave()).toBe(false);
+    pending.next(respuesta(sesion({ filas: [fila({ pesoKg: 80 })] }))); pending.complete();
+    await fixture.whenStable();
     expect(page.filas()[0].pesoKg).toBe(80);
-    expect(page.mobileLocked()).toBe(false);
-    expect(page.trainingEditorOpen()).toBe(false);
-    expect(fixture.nativeElement.querySelector('.editor.embedded')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.exercise-grids').disabled).toBe(false);
+  });
+
+  it('un RM inválido conserva el borrador hasta corregirlo y salir otra vez', async () => {
+    const stub = stubPlanilla(respuesta(sesion())); const fixture = await montar(stub); const page = fixture.componentInstance;
+    page.abrirEdicion(page.filas()[0]); page.markOneRepMax(true, true); await fixture.whenStable();
+    document.body.click();
+    expect(stub.editarFila).not.toHaveBeenCalled();
+    expect(page.fallaAccion()?.detalle).toContain('una repetición');
+    expect(page.borradorEdicion()?.isOneRepMax).toBe(true);
+    page.actualizarBorradorEdicion('reps', '1'); document.body.click();
+    expect(stub.editarFila).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([0, 409, 503])('un fallo %s conserva los cambios y permite reintentar explícitamente', async status => {
+    const pending = new Subject<RespuestaSesionActual>();
+    const stub = stubPlanilla(respuesta(sesion()), { editarFila: vi.fn(() => pending) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    page.abrirEdicion(page.filas()[0]); page.actualizarBorradorEdicion('peso', '80'); await fixture.whenStable();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    pending.error(new HttpErrorResponse({ status, error: { title: 'No se pudo guardar' } })); await fixture.whenStable();
+    document.body.click();
+    expect(stub.editarFila).toHaveBeenCalledTimes(1);
+    expect(page.borradorEdicion()?.peso).toBe('80');
+    expect(page.filaEditandoId()).toBe(5);
+    expect(page.fallaAccion()).not.toBeNull();
+    expect(page.filas()[0].pesoKg).toBe(45);
+    stub.editarFila.mockReturnValue(of(respuesta(sesion({ filas: [fila({ pesoKg: 80 })] }))));
+    boton(fixture, 'Guardar').click();
+    expect(stub.editarFila).toHaveBeenCalledTimes(2);
+    expect(page.filas()[0].pesoKg).toBe(80);
+  });
+
+  it('una consulta anterior al autoguardado no sobrescribe la respuesta guardada', async () => {
+    const oldRead = new Subject<RespuestaSesionActual>(); const stub = stubPlanilla(respuesta(sesion()));
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    stub.sesionActual.mockReturnValueOnce(oldRead); page.recargar();
+    stub.editarFila.mockReturnValue(of(respuesta(sesion({ filas: [fila({ pesoKg: 80 })] }))));
+    page.abrirEdicion(page.filas()[0]); page.actualizarBorradorEdicion('peso', '80'); await fixture.whenStable();
+    document.body.click();
+    oldRead.next(respuesta(sesion())); oldRead.complete();
+    expect(page.filas()[0].pesoKg).toBe(80);
   });
 
   const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
@@ -602,8 +665,9 @@ describe('PlanillaPage', () => {
   it('el botón Editar de la cuadrícula abre campos inline sin abrir el editor múltiple', async () => {
     const stub = stubPlanilla(respuesta(sesion()));
     const fixture = await montar(stub);
-    const editButton = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.cuadricula button')]
-      .find(button => button.textContent?.trim() === 'Editar') as HTMLButtonElement;
+    const editButton = fixture.nativeElement.querySelector('.row-edit') as HTMLButtonElement;
+    expect(editButton.getAttribute('aria-label')).toBe('Editar serie 1 de Press banca');
+    expect(editButton.querySelector('svg')).not.toBeNull();
     editButton.click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -1006,7 +1070,7 @@ describe('PlanillaPage', () => {
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('textarea.entrada-captura'));
   });
 
-  it('no borra texto mientras se envía ni mientras hay cambios móviles pendientes', async () => {
+  it('no borra texto mientras se envía ni mientras hay cambios inline pendientes', async () => {
     const fixture = await montar(stubPlanilla(respuesta(sesion())));
     const page = fixture.componentInstance;
     page.borradorCaptura.set('Texto pendiente');
@@ -1016,7 +1080,7 @@ describe('PlanillaPage', () => {
     page.clearCaptureDraft();
     expect(page.borradorCaptura()).toBe('Texto pendiente');
     page.capturaEnCurso.set(false);
-    page.mobileDirty.set(true);
+    page.abrirEdicion(page.filas()[0]);
     page.clearCaptureDraft();
     expect(page.borradorCaptura()).toBe('Texto pendiente');
   });

@@ -33,15 +33,53 @@ summary small { display: block; margin-top: 6px; color: var(--texto-2); font-siz
 .chevron { font-size: 22px; color: var(--acento-suave); }
 details[open] > summary .chevron { transform: rotate(180deg); }
 .training-detail { padding: 0 18px 18px; }
-.exercise { padding-top: 14px; border-top: 1px solid var(--borde); }
-.exercise + .exercise { margin-top: 18px; }
-.exercise-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.exercise-header h3 { overflow-wrap: anywhere; }
+.exercise { overflow: hidden; border: 1px solid var(--borde); border-radius: 12px; background: var(--panel-inset); }
+.exercise + .exercise { margin-top: 20px; }
+.exercise-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
+.exercise-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.exercise-number { display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; background: #ff6a001a; color: var(--acento-suave); font-size: 12px; font-weight: 700; }
+.exercise-header h3 { overflow-wrap: anywhere; color: var(--texto-fuerte); font-size: 17px; line-height: 1.4; }
 .exercise-header button { flex-shrink: 0; }
-.muscle-group { margin: 4px 0 12px; color: var(--texto-2); font-size: 12px; }
-ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-li { padding: 12px; border-radius: 8px; background: var(--panel-inset); }
-.series { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; }
-.note { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto-2); font-size: 12px; line-height: 1.6; }
-.error { color: var(--peligro-suave); } .success, .badge { color: var(--acento-suave); } .incomplete { color: #f5c466; font-size: 12px; }
+.muscle-group { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 16px 16px; color: var(--texto-2); font-size: 12px; line-height: 1.5; }
+.muscle-group > span { margin-left: auto; }
+.series-table-region { min-width: 0; overflow-x: auto; }
+.series-table-region:focus-visible { outline: 2px solid var(--acento-suave); outline-offset: -3px; }
+.series-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; line-height: 1.5; }
+.series-table thead { background: var(--panel-cabeza); color: var(--texto-2); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+.series-table th, .series-table td { box-sizing: border-box; padding: 14px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--borde); }
+.series-table th:first-child { width: 64px; }
+.series-table th:nth-child(2) { width: 62px; }
+.series-table th:nth-child(3) { width: 100px; }
+.series-table th:nth-child(4) { width: 48px; }
+.series-table th:nth-child(5) { width: 23%; }
+.series-table tbody tr:nth-child(even) { background: var(--panel); }
+.series-number { color: var(--texto-fuerte); font-weight: 700; font-variant-numeric: tabular-nums; }
+.numeric { color: var(--acento-suave); font-weight: 700; font-variant-numeric: tabular-nums; }
+.load { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.note { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--texto-2); font-size: 13px; }
+.observations { color: var(--texto); }
+.badge { display: inline-block; padding: 2px 5px; border: 1px solid #ff6a0066; border-radius: 5px; font-size: 11px; font-weight: 700; }
+.incomplete { display: block; margin-top: 5px; color: #f5c466; font-size: 10px; font-weight: 500; overflow-wrap: anywhere; }
+.missing { color: var(--texto-2); }
+.error { color: var(--peligro-suave); } .success, .badge { color: var(--acento-suave); }
 @media (max-width: 640px) { .weekly-header { align-items: flex-start; flex-direction: column; padding: 14px 16px; } h1 { font-size: 23px; } main { padding: 18px 12px 32px; } .summary > div { padding: 12px; } .summary strong { font-size: 24px; } .summary span { font-size: 11px; } .exercise-header { flex-wrap: wrap; } }
+
+@media (max-width: 700px) {
+  .training-detail { padding: 0 10px 12px; }
+  .exercise-header { flex-wrap: wrap; padding: 14px 12px 0; gap: 4px; }
+  .exercise-header h3 { font-size: 16px; }
+  .muscle-group { margin: 6px 12px 14px; }
+  .series-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .series-table, .series-table tbody { display: block; }
+  .series-table tr { display: grid; grid-template-columns: 48px 1fr 1.4fr 44px; padding: 12px; gap: 12px 8px; border-top: 1px solid var(--borde); }
+  .series-table th, .series-table td { display: block; width: auto; min-width: 0; padding: 0; border: 0; }
+  .series-table th:first-child { width: auto; }
+  .series-table th::before, .series-table td::before { display: block; margin-bottom: 4px; color: var(--texto-2); font-family: var(--tipografia-texto); font-size: 10px; font-weight: 600; letter-spacing: .03em; }
+  .series-table th::before { content: 'SERIE'; }
+  .series-table td:nth-child(2)::before { content: 'REPS'; }
+  .series-table td:nth-child(3)::before { content: 'CARGA'; }
+  .series-table td:nth-child(4)::before { content: 'RM'; }
+  .series-table .note { grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid var(--borde); font-size: 14px; }
+  .series-table .note::before { content: 'COMENTARIOS'; }
+  .series-table .observations::before { content: 'OBSERVACIONES'; }
+}

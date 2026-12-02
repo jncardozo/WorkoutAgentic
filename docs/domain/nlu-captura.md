@@ -20,6 +20,8 @@ LLM → pedir reenvío, sin alterar filas, estados o reintentos de aclaración.
   Crea N filas. Ejercicio + ordinal sin datos conserva el alta puntual histórica.
 - CARGA_SERIE: ordinal(es) + reps, peso, comentarios u observaciones. Actualiza
   filas existentes, incluso si nombra el ejercicio; nunca crea filas implícitas.
+  También admite observaciones sin ordinal: alcanzan todas las series del
+  ejercicio nombrado, o del último ejercicio cargado si se omite (ADR-0071).
 - CIERRE: «terminé», «listo», «ya está». Pasa a Lista; abandona aclaración viva.
   «Cuarta y última serie» sigue siendo una carga, no es un cierre.
 - AYUDA: consulta sin datos. INVALIDO: saludo u otros temas. No cambian filas.
@@ -50,6 +52,17 @@ No trasladar a otras series un peso, comentario u observación particular.
 En una actualización múltiple los valores van en series; no mezclar valores raíz
 con detalles. No repetir ordinales. Máximo 30 detalles por mensaje.
 
+**Observaciones posteriores (ADR-0071):** una observación sin ordinal ni otros
+datos va en `observaciones` raíz, con `serie`, `cantidad_series` y `series` null.
+Se aplica a todas las series existentes del ejercicio destino, sin inventar su
+cantidad. Con ordinal(es), incluso al final del relato («en la serie tres»), las
+notas van en los detalles correspondientes y la raíz queda null. Separar la
+palabra de comando y los selectores del relato, conservando sentido, lateralidad
+y negación. Un número de serie no es una cantidad de repeticiones.
+Nombre explícito al comienzo o dentro del relato identifica un ejercicio de la
+sesión; sin nombre, el backend resuelve el último ejercicio realmente cargado.
+«Observaciones serie 4» sin relato pide qué observación quiere guardar.
+
 Peso: kg por defecto; lb se convierte en backend ×0,45359237, redondeo a dos
  decimales away-from-zero; «al cuerpo» → PesoCorporal y peso null. Reps >=1,
 peso >=0. No aceptar simultáneamente peso numérico y peso corporal.
@@ -61,9 +74,26 @@ Conservar las expresiones del alumno y su sentido, incluyendo lateralidad y nega
 - Alta: ejercicio nuevo empieza 1..N. Otro lote consecutivo del mismo ejercicio
   continúa desde OrdenSerieSiguiente; los detalles relativos apuntan al lote nuevo.
 - Actualización sin ejercicio: lote vivo (últimas filas creadas con mismo CreadoUtc).
+- Excepción para observaciones sin otros datos: el último ejercicio se identifica
+  por la última fila creada (ID), e incluye todas sus series de la sesión, aunque
+  se hayan cargado en varios lotes. Editar o agregar notas a un ejercicio anterior
+  no lo convierte en el último cargado. Con ordinal(es), solo se modifican sus
+  destinos existentes; sin ordinal, todas sus series. No propagar reps/peso/RM ni
+  comentarios por esta regla.
 - Con ejercicio: coincidencia inequívoca de nombre normalizado o crudo y ordinal
   dentro de la sesión. Si no existe, avisar. Si coincide más de una fila, pedir
   edición manual; jamás elegir por aproximación o crear una fila.
+- Observaciones con nombre: comparar el normalizado y el crudo con nombres de
+  filas de esta sesión, ignorando mayúsculas y espacios redundantes. No equiparar
+  variantes por semejanza. Si el nombre coincide con varios ejercicios, está
+  pendiente de aclaración o no existe, preguntar de qué ejercicio se trata sin
+  elegir el último como reemplazo. Reenviar el comando completo con el destino
+  aclarado; no se crea una aclaración persistida adicional. Si el alcance también
+  es ambiguo, preguntar a qué series corresponde. Sin ordinal y sin ambigüedad,
+  todas las series es la regla convenida y no requiere otra confirmación.
+  Se conserva la excepción de ADR-0014: con aclaración viva del ejercicio, una
+  observación con ordinal sin nombre todavía puede aplicarse a esa fila del lote
+  vivo, sin consumir reintentos ni cerrar la pregunta; el alcance global espera.
 - Validar TODOS los detalles y destinos antes de aplicar. Valores inválidos,
   ordinales repetidos o fuera de lote, o alcance ambiguo: ninguna fila cambia.
 - Solo se escriben valores presentes. Datos omitidos conservan lo existente;
@@ -130,7 +160,18 @@ otra aclaración persistida. Un dato simplemente ausente queda null, sin inventa
 - «Segunda serie 10 con 40 en libras» → reps 10, peso 18,14 kg.
 - «Primera serie con 40 y segunda con 60» → dos actualizaciones atómicas.
 - «Sexta serie con 20» en lote de cuatro → aviso, sin filas nuevas.
-- «Sentí un tirón» sin serie → preguntar a qué serie corresponde; no elegir una.
+- «Observaciones: sentí un leve tirón en el hombro derecho mientras realizaba el
+  press de banca» → solo Observaciones en todas las series de press de banca.
+- «Observaciones: sentí un leve tirón en el hombro derecho» → todas las series
+  del último ejercicio cargado; nunca de todos los ejercicios de la sesión.
+- «Observaciones press inclinado con mancuernas. Sentí un leve tirón en el
+  antebrazo izquierdo» → todas las series de ese ejercicio previo en la sesión.
+- «Observaciones: sentí un leve tirón en el hombro derecho en la serie tres» →
+  solo Observaciones de la serie 3 del último ejercicio; el relato guardado es
+  «Sentí un leve tirón en el hombro derecho».
+- «Observaciones serie 4» → preguntar qué observación quiere agregar, sin cambios.
+- «Observaciones del press» con coincidencia en dos variantes → preguntar de qué
+  ejercicio se trata, sin modificar ninguna serie.
 - «Press 4 series» con variante incierta → filas y pregunta abierta.
 - Contradicción «segunda con 40 o 60» → aclarar peso; no elegir ni aplicar.
 

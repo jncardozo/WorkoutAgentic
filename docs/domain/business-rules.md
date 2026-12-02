@@ -42,6 +42,15 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   entrada en calor, calentamiento, efectiva); Observaciones almacena sensaciones
   e incidentes del alumno. Son opcionales y nunca se deducen. Se conservan al
   confirmar, consultar el historial y exportar PDF/Excel.
+- **Observaciones posteriores (ADR-0071):** «Observaciones» y el relato, sin
+  ordinal, actualiza todas las series del último ejercicio cargado. Si nombra
+  un ejercicio anterior de esta sesión, actualiza las series de ese ejercicio.
+  Si indica ordinal(es), incluso al final del relato, solo actualiza esas series.
+  El destino se resuelve contra las filas existentes: sin coincidencia inequívoca
+  pregunta por ejercicio/alcance, sin elegir por semejanza ni crear filas. Las
+  referencias de destino no se guardan como parte de la observación. Se conservan
+  lateralidad, negación y todos los demás datos de las series. Los campos numéricos,
+  RM y Comentarios no heredan este alcance por defecto.
 - **Regla para avanzar de ejercicio (ADR-0020)**: cada serie debe tener
   repeticiones y peso antes de iniciar el siguiente ejercicio. El peso puede ser
   una carga numérica en kg o «al cuerpo». Reps y peso se pueden completar en
@@ -55,7 +64,8 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   aclararlo sin aplicar el mensaje; si simplemente falta, el dato llega por dictado (regla de datos) o por edición de la SPA, con
   `null` explícito mientras tanto (nunca un `null` disfrazado de dato real).
 - **Fuera de la regla** (series sin ejercicio, ejercicio sin series, datos
-  sin ordinal o sin filas en la sesión): respuesta de guía única, SIN tocar
+  sin ordinal —salvo observaciones según ADR-0071— o sin filas en la sesión):
+  respuesta de guía única, SIN tocar
   el estado ni crear filas. Con aclaración viva de ejercicio, un dictado de
   datos SE APLICA igual al lote vivo y la pregunta queda viva sin reintento
   (ADR-0014, enmienda 2026-10-23 por feedback real). Si el análisis llega con
@@ -86,12 +96,13 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   Cambios concurrentes se informan sin sobrescribirlos. Ver el contrato y la
   interacción en [edicion-planilla.md](edicion-planilla.md).
 
-- **Edición móvil de prueba (ADR-0058):** la pantalla principal ofrece tarjetas
-  por serie con edición directa y selector para volver a la grilla. Peso, reps,
-  RM y notas siguen usando el mismo guardado múltiple explícito. Los borradores
-  se indican como «Sin guardar» y se protegen del refresco y otras operaciones.
-  Guardar/cancelar permite continuar la captura; cambiar de vista pide descarte.
-  No modifica snapshots ni permite editar una sesión que antes no era editable.
+- **Grilla única (ADR-0070):** la pantalla principal usa la grilla en móvil y
+  escritorio, sin selector ni tarjetas de edición. El lápiz circular abre una
+  fila; salir de la grilla con clic, tacto o foco guarda sus cambios validados.
+  Guardar/Cancelar siguen disponibles. Un fallo conserva el borrador; se bloquean
+  envíos duplicados y operaciones que lo reemplazarían. El editor completo
+  conserva su guardado múltiple explícito. Guardar no confirma la planilla ni
+  permite editar una sesión que antes no era editable.
 
 - La planilla en curso muestra los `RegistroParcial` en tarjetas por ejercicio,
   con nombre único en la cabecera y filas con serie, repeticiones, peso,
@@ -162,6 +173,10 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   faltantes se muestran «Sin especificar». Editarlas modifica solo metadata de
   reportes semanales, nunca los snapshots ni las exportaciones individuales.
   Cada generación semanal consulta las confirmaciones y etiquetas vigentes.
+  La presentación tabular (ADR-0072) mantiene cada serie asociada a reps, carga,
+  RM, comentarios y observaciones. El PDF repite el contexto al continuar una
+  tabla y conserva las notas completas; la vista móvil adapta las filas sin
+  cambiar datos, agrupación ni alcance del reporte.
 
 ## 3. Alcance de cuentas
 

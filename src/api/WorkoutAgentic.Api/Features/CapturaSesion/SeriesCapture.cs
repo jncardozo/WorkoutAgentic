@@ -24,6 +24,23 @@ internal sealed partial class SesionCapturaServicio
         || (detail.Unit == Unidad.PesoCorporal && detail.Weight is not null)
         || (detail.Unit == Unidad.Tiempo && detail.Weight is not null);
 
+    private static bool IsObservationOnly(SeriesDetail detail) =>
+        !string.IsNullOrWhiteSpace(detail.Observations)
+        && detail.Reps is null && detail.Weight is null && detail.Unit is null
+        && detail.Comments is null && detail.IsOneRepMax is null;
+
+    private static bool IsExerciseObservation(EntidadesNlu entities) =>
+        entities.CantidadSeries is null && entities.SerieOrdinal is null
+        && entities.Series is not { Count: > 0 }
+        && entities.TiempoSegundos is null && entities.DescansoSegundos is null
+        && IsObservationOnly(CommonData(entities));
+
+    private static bool IsObservationUpdate(EntidadesNlu entities) =>
+        entities.CantidadSeries is null
+        && (entities.Series is { Count: > 0 } details
+            ? !HasData(CommonData(entities)) && details.All(IsObservationOnly)
+            : IsObservationOnly(CommonData(entities)));
+
     private static string? ValidateCapture(AnalisisCaptura analysis)
     {
         if (!analysis.Clasificacion.Exito) return TextosBot.FalloLectura;
@@ -88,17 +105,55 @@ internal sealed partial class SesionCapturaServicio
             ? multiple : [CommonData(entities)];
         var all = await db.RegistrosParciales.Include(r => r.Ejercicio)
             .Where(r => r.SesionId == session.Id).ToListAsync(cancellationToken);
-        if (all.Count == 0) return new(TextosBot.FueraDeRegla, session.Id, false);
+        if (all.Count == 0)
+            return new(IsObservationUpdate(entities)
+                ? "No hay series cargadas en esta sesión. Cargá el ejercicio y sus series antes de agregar observaciones."
+                : TextosBot.FueraDeRegla, session.Id, false);
 
         var name = entities.EjercicioNormalizado ?? entities.EjercicioTexto;
-        var candidates = string.IsNullOrWhiteSpace(name)
-            ? all.Where(r => r.CreadoUtc == all.Max(f => f.CreadoUtc)).ToList()
-            : all.Where(r => MatchesExercise(r, name, entities.EjercicioTexto)).ToList();
-        if (entities.CampoAclarar == "ejercicio" && name is not null)
+        if (entities.CampoAclarar == "ejercicio" && (name is not null || IsObservationUpdate(entities)))
             return new(TextosBot.PreguntaEjercicioAbierta(entities.PreguntaAclarar), session.Id, false);
+
+        var observationUpdate = IsObservationUpdate(entities);
+        // Preserve ADR-0014: a known ordinal in the live batch may be completed
+        // while its exercise name is still being clarified.
+        var pendingLiveSeries = observationUpdate && string.IsNullOrWhiteSpace(name)
+            && !IsExerciseObservation(entities) && session.AclaracionPendiente?.Campo == "ejercicio";
+        List<RegistroParcial> candidates;
+        if (string.IsNullOrWhiteSpace(name) && observationUpdate && !pendingLiveSeries)
+        {
+            // Edits do not change creation order: the last exercise includes all its batches.
+            var latest = all.MaxBy(r => r.Id)!;
+            name = ExerciseName(latest);
+            if (string.IsNullOrWhiteSpace(name) || latest.PendienteAclaracion || latest.DescripcionPendiente)
+                return new(ObservationExerciseQuestion, session.Id, false);
+            candidates = all.Where(r => SameExerciseName(ExerciseName(r), name)).ToList();
+        }
+        else
+        {
+            candidates = string.IsNullOrWhiteSpace(name)
+                ? all.Where(r => r.CreadoUtc == all.Max(f => f.CreadoUtc)).ToList()
+                : all.Where(r => MatchesExercise(r, name, entities.EjercicioTexto)).ToList();
+        }
+
+        if (observationUpdate)
+        {
+            if (candidates.Count == 0)
+                return new($"No encontré el ejercicio {name} en esta sesión. {ObservationExerciseQuestion}", session.Id, false);
+            if (candidates.Select(ExerciseName).Select(NormalizeExerciseName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1
+                || (!pendingLiveSeries && candidates.Any(r => r.PendienteAclaracion || r.DescripcionPendiente)))
+                return new(ObservationExerciseQuestion, session.Id, false);
+            name = ExerciseName(candidates[0]);
+        }
 
         name ??= candidates.FirstOrDefault()?.EjercicioCanonico
             ?? candidates.FirstOrDefault()?.EjercicioCrudo ?? "el ejercicio";
+        if (IsExerciseObservation(entities))
+        {
+            // No ordinal is invented: the note explicitly targets the exercise as a whole.
+            foreach (var row in candidates) row.Observations = entities.Observations!.Trim();
+            return new($"Observaciones guardadas en las {candidates.Count} series de {name}. Revisalas en la cuadrícula.", session.Id, false);
+        }
         var targets = new List<(RegistroParcial Row, SeriesDetail Detail)>();
         foreach (var detail in details)
         {
@@ -135,7 +190,20 @@ internal sealed partial class SesionCapturaServicio
         return new(message, session.Id, false);
     }
 
+    private const string ObservationExerciseQuestion =
+        "¿De qué ejercicio se trata? Reenviá las observaciones con el nombre del ejercicio y, si corresponden a alguna serie en particular, su número.";
+
+    private static string? ExerciseName(RegistroParcial row) =>
+        row.EjercicioCanonico ?? row.Ejercicio?.NombreCanonico ?? row.EjercicioCrudo;
+
+    private static string NormalizeExerciseName(string? name) =>
+        string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static bool SameExerciseName(string? left, string? right) =>
+        !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right)
+        && string.Equals(NormalizeExerciseName(left), NormalizeExerciseName(right), StringComparison.OrdinalIgnoreCase);
+
     private static bool MatchesExercise(RegistroParcial row, string normalized, string? raw) =>
-        string.Equals(row.EjercicioCanonico ?? row.Ejercicio?.NombreCanonico, normalized, StringComparison.OrdinalIgnoreCase)
-        || (raw is not null && string.Equals(row.EjercicioCrudo, raw, StringComparison.OrdinalIgnoreCase));
+        SameExerciseName(ExerciseName(row), normalized) || SameExerciseName(row.EjercicioCrudo, normalized)
+        || (raw is not null && (SameExerciseName(row.EjercicioCrudo, raw) || SameExerciseName(ExerciseName(row), raw)));
 }
