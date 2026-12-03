@@ -178,6 +178,20 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   tabla y conserva las notas completas; la vista móvil adapta las filas sin
   cambiar datos, agrupación ni alcance del reporte.
 
+### Imagen para historias (ADR-0073)
+
+Desde una planilla confirmada o sus reportes históricos se puede generar un PNG
+transparente con marca Workout Agentic, siluetas y estadísticas. Las zonas son
+selecciones generales explícitas del alumno para esa imagen, sin inferencia ni
+intensidades, independientes de las etiquetas del reporte semanal. El volumen
+suma kg × reps registrados una sola vez, excluyendo series corporales, por
+tiempo o sin datos calculables; si no cubre todas las series dice «Volumen
+registrado». La mayor carga se muestra con su ejercicio y no implica RM. Los
+indicadores sin datos se omiten. La duración opcional la declara el alumno en
+minutos; no se deduce de los tiempos de captura. Esta personalización local no
+reescribe snapshots ni se guarda entre visitas. Compartir abre el menú del
+dispositivo si admite archivos; descargar PNG no requiere ese soporte.
+
 ## 3. Alcance de cuentas
 
 - Antes de acceder a capturas o planillas, toda cuenta debe aceptar explícitamente

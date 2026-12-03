@@ -250,6 +250,7 @@
               <span aria-hidden="true">＋</span> Nuevo entrenamiento
             </button>
           </div>
+          <app-training-share [plan]="congelada" />
           <app-report-email [plan]="congelada" [studentId]="alumnoId()" />
           @if (mensajeExportacion(); as mensaje) {
             <p class="mensaje-exportacion mensaje-exito" role="status">{{ mensaje }}</p>

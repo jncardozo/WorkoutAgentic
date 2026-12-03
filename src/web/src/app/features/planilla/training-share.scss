@@ -1,0 +1,51 @@
+:host { display: block; margin: 18px 0; }
+button, input { font: inherit; }
+button { min-height: 44px; border: 1px solid var(--borde-fuerte); border-radius: 12px; padding: 10px 16px; cursor: pointer; color: var(--texto); background: var(--panel-2); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
+.share-launch { display: flex; align-items: center; justify-content: center; gap: 10px; width: min(100%, 340px); margin-inline: auto; border-color: #ff6a0066; color: var(--acento-suave); background: #ff6a000c; font-weight: 650; }
+.share-launch:hover { background: #ff6a001c; }
+.share-launch svg { width: 20px; height: 20px; }
+.share-dialog { width: min(940px, calc(100% - 32px)); max-height: calc(100dvh - 40px); margin: auto; padding: 28px; overflow: auto; border: 1px solid var(--glass-border); border-radius: 24px; color: var(--texto); background: var(--panel); box-shadow: 0 28px 100px #0009; }
+.share-dialog::backdrop { background: #020609cf; backdrop-filter: blur(8px); }
+.share-header { position: sticky; top: -28px; z-index: 1; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding-block: 8px; background: var(--panel); }
+.eyebrow, .step { margin: 0 0 8px; font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: var(--acento-suave); }
+h2 { margin: 0; font-size: clamp(24px, 4vw, 32px); letter-spacing: -1px; color: #fff; }
+h3 { font-size: 16px; margin: 0 0 8px; }
+.close { width: 44px; flex: 0 0 44px; padding: 0; font-size: 26px; background: transparent; }
+.intro { margin: 8px 0 24px; font-size: 14px; color: var(--texto-2); }
+.share-layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); align-items: start; gap: 30px; }
+.preview-column { min-width: 0; }
+.preview { border: 1px solid var(--borde-fuerte); border-radius: 16px; overflow: hidden; background-color: #0c1119; background-image: conic-gradient(#ffffff05 25%, transparent 0 50%, #ffffff05 0 75%, transparent 0); background-size: 20px 20px; }
+.preview.light { background-color: #e4e8ed; background-image: conic-gradient(#00000009 25%, transparent 0 50%, #00000009 0 75%, transparent 0); }
+.preview img { display: block; width: 100%; height: auto; }
+.preview-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 11px; color: var(--texto-2); }
+.preview-controls button { padding: 6px 10px; font-size: 11px; min-height: 36px; }
+button[aria-pressed='true'] { border-color: var(--acento); color: var(--acento-suave); background: #ff6a001a; }
+.preview-note { color: var(--texto-2); font-size: 11px; text-align: center; line-height: 1.7; }
+.help, .calculation-details { font-size: 12px; line-height: 1.65; color: var(--texto-2); margin: 8px 0 12px; }
+.zone-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.zone-options button { font-size: 12px; padding-inline: 14px; border-radius: 24px; }
+.duration-section { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--borde); }
+label { display: block; font-size: 12px; margin: 14px 0 8px; }
+label span { color: var(--texto-2); }
+input { width: 100%; min-height: 44px; padding: 10px 12px; background: var(--panel-inset); border: 1px solid var(--borde-fuerte); border-radius: 10px; color: var(--texto); }
+input[aria-invalid='true'] { border-color: var(--peligro); }
+.error { color: #fda4af; font-size: 12px; }
+.error:empty { display: none; }
+.success { color: var(--acento-suave); font-size: 12px; }
+.calculation-details { padding: 12px 0; border-block: 1px solid var(--borde); }
+summary { cursor: pointer; color: var(--texto); }
+.share-actions { margin-top: 24px; }
+.share-actions button { width: 100%; margin: 6px 0; font-weight: 650; }
+.share-actions .primary { background: var(--acento); border-color: var(--acento); color: #160a00; display: flex; justify-content: space-between; align-items: center; }
+.primary span { font-size: 20px; }
+.share-actions .step { font-size: 9px; letter-spacing: 1.3px; }
+@media (max-width: 640px) {
+  .share-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); padding: 20px 16px; border-radius: 18px; }
+  .share-layout { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .share-header { top: -20px; }
+  .preview-column { width: min(100%, 290px); margin-inline: auto; }
+  .intro { max-width: 85%; }
+}
+@media print { :host { display: none !important; } }

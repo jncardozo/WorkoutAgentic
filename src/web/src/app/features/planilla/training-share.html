@@ -1,0 +1,56 @@
+<button #launchButton type="button" class="share-launch" (click)="open()" aria-haspopup="dialog" [attr.aria-expanded]="isOpen()">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  Compartir entrenamiento
+</button>
+
+<dialog #shareDialog class="share-dialog" aria-labelledby="share-title" aria-describedby="share-description" (cancel)="close($event)" (close)="onClosed()">
+  <header class="share-header">
+    <div><p class="eyebrow">TU ESFUERZO SE COMPARTE</p><h2 id="share-title">Cada serie cuenta.</h2></div>
+    <button type="button" class="close" aria-label="Cerrar imagen para compartir" [disabled]="sharing()" (click)="close()" autofocus>×</button>
+  </header>
+  <p id="share-description" class="intro">Tu entrenamiento, listo para tu próxima historia.</p>
+  <div class="share-layout">
+    <div class="preview-column">
+      <div class="preview" [class.light]="lightBackground()">
+        <img [src]="previewUrl()" alt="Vista previa de tu entrenamiento: marca Workout Agentic, estadísticas y siluetas con las zonas seleccionadas resaltadas en naranja." width="1080" height="1920" />
+      </div>
+      <div class="preview-controls"><span>Probar sobre fondo</span><button type="button" [attr.aria-pressed]="!lightBackground()" (click)="lightBackground.set(false)">Oscuro</button><button type="button" [attr.aria-pressed]="lightBackground()" (click)="lightBackground.set(true)">Claro</button></div>
+      <p class="preview-note">PNG transparente · 1080 × 1920<br />El fondo de prueba no se descarga.</p>
+    </div>
+    <div class="share-options">
+      <section aria-labelledby="share-muscles-title">
+        <p class="step">01 / PERSONALIZÁ TU IMAGEN</p>
+        <h3 id="share-muscles-title">¿Qué grupos trabajaste?</h3>
+        <p class="help">Elegí las zonas que querés destacar. Es una referencia general del entrenamiento.</p>
+        <div class="zone-options">
+          @for (zone of zones; track zone.id) {
+            <button type="button" [attr.aria-pressed]="selectedZones().includes(zone.id)" [disabled]="sharing()" (click)="toggleZone(zone.id)">{{ zone.label }}</button>
+          }
+        </div>
+        @if (!selectedZones().length) { <p class="help">Podés descargar solo las estadísticas o seleccionar grupos para resaltarlos.</p> }
+      </section>
+      <section class="duration-section" aria-labelledby="share-duration-title">
+        <h3 id="share-duration-title">Tiempo de entrenamiento</h3>
+        <label for="share-duration">Duración en minutos <span>(opcional)</span></label>
+        <input id="share-duration" type="number" inputmode="numeric" min="1" max="1440" step="1" placeholder="Ej.: 75" [value]="duration()" [disabled]="sharing()"
+          [attr.aria-invalid]="durationError() ? 'true' : null" aria-describedby="share-duration-help share-duration-error" (input)="duration.set($any($event.target).value)" />
+        <p id="share-duration-help" class="help">Ingresá el tiempo que entrenaste. Si lo dejás vacío, no aparece en la imagen.</p>
+        <p id="share-duration-error" class="error" role="alert">{{ durationError() }}</p>
+      </section>
+      <details class="calculation-details"><summary>¿Cómo se calculan los números?</summary>
+        <p>Se cuentan las series de esta planilla confirmada. El volumen suma carga × repeticiones usando los kg registrados, sin multiplicar por mancuerna ni por lado.</p>
+        <p>Las series al cuerpo o por tiempo no aportan kg. Si alguna serie no se puede calcular, se indica «Volumen registrado». La carga máxima es la mayor carga anotada en una serie; no es una estimación de RM.</p>
+        <p>Las zonas y la duración se usan solo en esta imagen. No modifican tu planilla ni las etiquetas del reporte semanal. No se incluyen tu nombre, correo ni notas personales.</p>
+      </details>
+      <div class="share-actions">
+        <p class="step">02 / LLEVÁ TU ENTRENO A TUS HISTORIAS</p>
+        @if (preparing()) { <p class="help" role="status">Preparando imagen…</p> }
+        <button type="button" class="primary" [disabled]="!file() || preparing() || sharing() || !!durationError()" (click)="download()">Descargar PNG sin fondo <span aria-hidden="true">↓</span></button>
+        @if (canShare()) { <button type="button" class="native-share" [disabled]="preparing() || sharing() || !!durationError()" (click)="share()">{{ sharing() ? 'Compartiendo…' : 'Compartir imagen…' }}</button> }
+        <p class="help">En Instagram, agregá el PNG como foto o sticker sobre tu historia. El menú para compartir depende de tu dispositivo.</p>
+        @if (error(); as problem) { <p class="error" role="alert">{{ problem }}</p><button type="button" class="retry" [disabled]="sharing()" (click)="close()">Cerrar y volver a intentar</button> }
+        @if (message(); as notice) { <p class="success" role="status">{{ notice }}</p> }
+      </div>
+    </div>
+  </div>
+</dialog>

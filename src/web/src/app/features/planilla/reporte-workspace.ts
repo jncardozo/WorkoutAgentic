@@ -3,13 +3,14 @@ import { FormatoPlanillaExportable, PlanillaConfirmadaVista } from '../../core/p
 import { ReportEmail } from './report-email';
 import { OneRepMaxProgress } from './one-rep-max-progress';
 import { ExerciseLoadChart } from './exercise-load-chart';
+import { TrainingShare } from './training-share';
 
 export type ModoReporte = 'seleccion' | 'pdf' | 'excel';
 
 @Component({
   selector: 'app-reporte-workspace',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReportEmail, OneRepMaxProgress, ExerciseLoadChart],
+  imports: [ReportEmail, OneRepMaxProgress, ExerciseLoadChart, TrainingShare],
   templateUrl: './reporte-workspace.html',
   styleUrl: './reporte-workspace.scss',
 })

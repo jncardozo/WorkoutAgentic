@@ -36,6 +36,7 @@ import { ReportEmail } from './report-email';
 import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
 import { DictadoVoz } from './dictado-voz';
 import { WeeklyReport } from './weekly-report';
+import { TrainingShare } from './training-share';
 import { ReportePreview, FormatoVistaPrevia } from './reporte-preview';
 import { ReporteWorkspace, ModoReporte } from './reporte-workspace';
 
@@ -68,7 +69,7 @@ const INTERVALO_ENCUESTA_MS = 10_000;
 @Component({
   selector: 'app-planilla-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ReportePreview, ReporteWorkspace, TrainingEditor, TrainingProgress, CommandExample, TrainingHistory, ReportEmail, ConfirmationDialog, WeeklyReport],
+  imports: [DatePipe, ReportePreview, ReporteWorkspace, TrainingEditor, TrainingProgress, CommandExample, TrainingHistory, ReportEmail, ConfirmationDialog, WeeklyReport, TrainingShare],
   templateUrl: './planilla-page.html',
   styleUrl: './planilla-page.scss',
 })

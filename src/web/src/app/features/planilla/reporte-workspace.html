@@ -32,6 +32,7 @@
       <p class="sobrelinea"><span class="punto-ok"></span> PLANILLA CONFIRMADA</p>
       <h1>¿Qué reporte querés consultar?</h1>
       <p class="intro-selector">Elegí un formato para ver sus datos, imprimirlo, descargarlo o enviarlo por email.</p>
+      <app-training-share [plan]="planilla()" />
       <app-report-email class="report-email-selection" [plan]="planilla()" [studentId]="studentId()" />
 
       <div class="opciones-reporte">

@@ -145,7 +145,7 @@ describe('Acceso al envío de reportes', () => {
     expect(fixture.nativeElement.querySelectorAll('app-report-email')).toHaveLength(1);
     expect(fixture.nativeElement.querySelector('select').value).toBe('pdf');
     expect([...host.querySelectorAll('option')].map(option => option.value)).toEqual(['pdf', 'excel']);
-    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('input'));
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('input[type="email"]'));
   });
 
   it.each(['pdf', 'excel'] as const)('ofrece envío en el detalle %s', async format => {
