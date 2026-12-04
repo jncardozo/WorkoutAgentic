@@ -176,6 +176,22 @@ function escribir(fixture: ComponentFixture<PlanillaPage>, selector: string, val
 }
 
 describe('PlanillaPage', () => {
+  it('muestra prono y supino en bloques separados con numeración propia', async () => {
+    const supinated = 'Jalón al pecho con agarre supino';
+    const pronated = 'Jalón al pecho con agarre prono';
+    const rows = [
+      ...[1, 2, 3, 4].map(n => fila({ id: n, nroSerie: n, ejercicioId: null, ejercicioCanonico: supinated, ejercicioCrudo: supinated })),
+      ...[1, 2].map(n => fila({ id: n + 4, nroSerie: n, ejercicioId: null, ejercicioCanonico: pronated, ejercicioCrudo: pronated })),
+    ];
+    const fixture = await montar(stubPlanilla(respuesta(sesion({ filas: rows }))));
+    const cards = [...fixture.nativeElement.querySelectorAll('.exercise-card')] as HTMLElement[];
+    expect(cards).toHaveLength(2);
+    expect(cards.map(card => card.querySelector('h3')?.textContent?.trim())).toEqual([supinated, pronated]);
+    expect(cards.map(card => card.querySelectorAll('tbody tr').length)).toEqual([4, 2]);
+    expect(fixture.componentInstance.exerciseGroups().map(group => group.rows.map(row => row.nroSerie)))
+      .toEqual([[1, 2, 3, 4], [1, 2]]);
+  });
+
   it('avisa antes de dictar y retoma con seguir sin enviar ni perder el borrador', async () => {
     const paused = sesion({ resumeRequired: true, inactivityExpiresUtc: new Date(Date.now() - 1000).toISOString() });
     const pending = new Subject<RespuestaCapturaTexto>();
@@ -186,6 +202,13 @@ describe('PlanillaPage', () => {
     page.borradorCaptura.set('Prensa 3 series de 8 con 50 kg');
     await fixture.whenStable();
     expect(texto(fixture)).toContain('Tu sesión está pausada por inactividad');
+    const modal = fixture.nativeElement.querySelector('#capture-session-paused') as HTMLDialogElement;
+    expect(modal.open).toBe(true);
+    expect(modal.querySelector('.cancel')).toBeNull();
+    const escape = new Event('cancel', { cancelable: true });
+    modal.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(page.pauseDialogOpen()).toBe(true);
     expect(boton(fixture, 'Enviar').disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('textarea').readOnly).toBe(true);
     page.alternarDictado(); page.enviarCaptura();
@@ -193,10 +216,14 @@ describe('PlanillaPage', () => {
     expect(stub.capturarTexto).not.toHaveBeenCalled();
     boton(fixture, 'Retomar sesión').click(); page.resumeCapture();
     expect(stub.capturarTexto).toHaveBeenCalledExactlyOnceWith(1, 'seguir');
+    await fixture.whenStable();
+    expect(modal.open).toBe(true);
+    expect(boton(fixture, 'Retomando sesión').disabled).toBe(true);
     pending.next({ respuesta: respuesta(sesion({ estado: 'EsperandoAclaracion', resumeRequired: false,
       inactivityExpiresUtc: new Date(Date.now() + 7200000).toISOString(), aclaracion: { campo: 'ejercicio', reintento: 0 } })), mensajeAlumno: 'Seguimos, queda pendiente aclarar el ejercicio.' });
     pending.complete(); await fixture.whenStable();
     expect(page.capturePaused()).toBe(false);
+    expect(modal.open).toBe(false);
     expect(page.borradorCaptura()).toBe('Prensa 3 series de 8 con 50 kg');
     expect(page.sesionViva()?.aclaracion?.campo).toBe('ejercicio');
     expect(page.ultimoMensajeBot()).toContain('pendiente');
@@ -237,7 +264,13 @@ describe('PlanillaPage', () => {
     expect(page.sesion()).toBe(rows);
     expect(page.borradorEdicion()?.peso).toBe('65');
     expect(page.borradorCaptura()).toBe('Mi entrenamiento pendiente');
-    expect(boton(fixture, 'Retomar sesión').disabled).toBe(true);
+    // El modal debe permitir retomar aun con un borrador de fila abierto.
+    expect(boton(fixture, 'Retomar sesión').disabled).toBe(false);
+    boton(fixture, 'Retomar sesión').click(); await fixture.whenStable();
+    expect(page.pauseDialogOpen()).toBe(false);
+    expect(page.borradorEdicion()?.peso).toBe('65');
+    expect(page.borradorCaptura()).toBe('Mi entrenamiento pendiente');
+    expect(stub.editarFila).not.toHaveBeenCalled();
   });
 
   it('permite reintentar la comprobación sin habilitar captura si falla la conexión', async () => {
@@ -288,6 +321,65 @@ describe('PlanillaPage', () => {
     page.borradorCaptura.set('Prensa 8 con 50'); page.enviarCaptura(); await fixture.whenStable();
     expect(page.borradorCaptura()).toBe('Prensa 8 con 50');
     expect(texto(fixture)).toContain('Retomar sesión');
+  });
+
+  it('conserva el dictado completo y permite reenviarlo cuando falla la interpretación', async () => {
+    const dictated = 'jalón al pecho con agarre supino cuatro series primera serie aproximación 12 repeticiones con 75 kg estimación y es repeticiones con 90 kg tercera serie efectiva 10 repeticiones con 110 kg cuarta serie efectiva bendiciones con 115 kg observaciones utilicé otra máquina para completar el ejercicio';
+    const pending = new Subject<RespuestaCapturaTexto>();
+    const stub = stubPlanilla(respuesta(sesion()), { capturarTexto: vi.fn(() => pending) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    const previous = page.sesion();
+    page.borradorCaptura.set(dictated); page.enviarCaptura();
+    pending.error(new HttpErrorResponse({ status: 503, error: {
+      title: 'No pudimos interpretar la captura', code: 'capture_analysis_unavailable',
+    } }));
+    await fixture.whenStable();
+    expect(page.borradorCaptura()).toBe(dictated);
+    expect(page.sesion()).toBe(previous);
+    expect(page.capturaEnCurso()).toBe(false);
+    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+    stub.capturarTexto.mockReturnValueOnce(of(RESPUESTA_CAPTURA));
+    boton(fixture, 'Enviar').click();
+    expect(stub.capturarTexto).toHaveBeenLastCalledWith(1, dictated);
+  });
+
+  it('exige retomar explícitamente aunque otra comprobación ya vea una sesión activa', async () => {
+    const stub = stubPlanilla(respuesta(sesion({ resumeRequired: true })));
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    stub.sesionActual.mockReturnValueOnce(of(respuesta(sesion({ resumeRequired: false }))));
+    page.refreshCaptureAvailability(); await fixture.whenStable();
+    expect(page.capturePaused()).toBe(false);
+    expect(page.pauseDialogOpen()).toBe(true);
+    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    boton(fixture, 'Retomar sesión').click(); await fixture.whenStable();
+    expect(page.pauseDialogOpen()).toBe(false);
+    expect(stub.capturarTexto).toHaveBeenCalledExactlyOnceWith(1, 'seguir');
+  });
+
+  it('una aclaración de datos ambiguos conserva el texto para corregirlo sin crear filas', async () => {
+    const current = respuesta(sesion());
+    const stub = stubPlanilla(current, { capturarTexto: vi.fn(() => of({
+      respuesta: current, mensajeAlumno: '¿Cuántas repeticiones hiciste en la cuarta serie?', preserveDraft: true,
+    })) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    const draft = 'Jalón cuatro series cuarta efectiva bendiciones con 115 kg';
+    page.borradorCaptura.set(draft); page.enviarCaptura(); await fixture.whenStable();
+    expect(page.borradorCaptura()).toBe(draft);
+    expect(page.filas()).toBe(current.sesion!.filas);
+    expect(texto(fixture)).toContain('¿Cuántas repeticiones');
+  });
+
+  it('conserva el dictado cuando la serie solicitada ya tiene una observación', async () => {
+    const current = respuesta(sesion({ filas: [fila({ observations: 'Observación anterior' })] }));
+    const stub = stubPlanilla(current, { capturarTexto: vi.fn(() => of({
+      respuesta: current, mensajeAlumno: 'Las series indicadas ya tienen observaciones. Conservé las existentes.', preserveDraft: true,
+    })) });
+    const fixture = await montar(stub); const page = fixture.componentInstance;
+    const draft = 'Observaciones de la primera serie: hice un drop set';
+    page.borradorCaptura.set(draft); page.enviarCaptura(); await fixture.whenStable();
+    expect(page.borradorCaptura()).toBe(draft);
+    expect(page.filas()[0].observations).toBe('Observación anterior');
+    expect(texto(fixture)).toContain('Conservé las existentes');
   });
 
   it('una consulta anterior a retomar no puede volver a pausar la sesión', async () => {

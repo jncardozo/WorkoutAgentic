@@ -24,4 +24,5 @@ internal interface ISesionCapturaServicio
 internal sealed record CapturaRespuesta(
     string MensajeAlumno,
     int SesionId,
-    bool AclaracionCreada);
+    bool AclaracionCreada,
+    bool PreserveDraft = false);

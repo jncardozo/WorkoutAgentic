@@ -172,11 +172,9 @@ public class CapturaTextoEndpointTests : IDisposable
             ResolucionEjercicio: null));
 
         var response = await (await Client()).PostAsJsonAsync($"/api/capturas/{alumnoId}/texto", new { texto = "no entiendo nada" }, JsonOptions);
-        var body = Deserialize(await response.Content.ReadAsStringAsync());
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(TextosBot.FalloLectura, body.MensajeAlumno);
-        Assert.Null(body.Respuesta.Sesion);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        Assert.Equal("capture_analysis_unavailable", problem.GetProperty("code").GetString());
         Assert.Equal(0, await SesionesEnDbAsync());
     }
 
@@ -184,10 +182,6 @@ public class CapturaTextoEndpointTests : IDisposable
     public async Task CapturarTexto_WithSeguirOnExpirada_ReanudaLaSesion()
     {
         var alumnoId = await SeedAlumnoConSesionExpiradaAsync();
-        // "seguir" pasa por ParseadorAclaraciones mirando el texto crudo:
-        // el intent queda inválido (no aplica) igual que en los tests de servicio.
-        _nlu.Guion("seguir", AnalisisTexto("seguir", IntentoCaptura.Invalido));
-
         var response = await (await Client()).PostAsJsonAsync($"/api/capturas/{alumnoId}/texto", new { texto = "seguir" }, JsonOptions);
         var body = Deserialize(await response.Content.ReadAsStringAsync());
 
@@ -196,6 +190,84 @@ public class CapturaTextoEndpointTests : IDisposable
         var sesion = body.Respuesta.Sesion!;
         Assert.Equal("EnCurso", sesion.Estado);
         Assert.Null(sesion.Aclaracion);
+        Assert.Equal(0, _nlu.Consultas);
+        Assert.Equal(0, await ConDbAsync(db => db.CaptureUsage.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Capture_ResumeWithExhaustedBudget_PreservesPendingClarificationAndRows()
+    {
+        using var host = _factory.WithWebHostBuilder(builder => builder.UseSetting("CaptureLimits:DailyRequestsPerStudent", "1"));
+        using var client = await AuthTestClient.ForSeededStudent(host);
+        var previousActivity = DateTime.UtcNow.AddHours(-3);
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CapturasDbContext>();
+            db.CaptureUsage.Add(new() { Scope = "student:1", DayUtc = DateTime.UtcNow.Date, Requests = 1 });
+            db.SesionesCaptura.Add(new()
+            {
+                AlumnoId = 1, Estado = EstadoSesionCaptura.Expirada, UltimaActividadUtc = previousActivity,
+                AclaracionPendiente = new() { Campo = "ejercicio", ExpiraUtc = DateTime.UtcNow.AddHours(21), Reintento = 1 },
+                Registros = [new() { NroSerie = 1, EjercicioCrudo = "Jalón", Reps = 12, PesoKg = 75, Unidad = Unidad.Kg }],
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var response = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = " SEGUIR " });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = Deserialize(await response.Content.ReadAsStringAsync());
+        Assert.Equal("EsperandoAclaracion", body.Respuesta.Sesion!.Estado);
+        Assert.Equal("ejercicio", body.Respuesta.Sesion.Aclaracion!.Campo);
+        var row = Assert.Single(body.Respuesta.Sesion.Filas);
+        Assert.Equal(12, row.Reps);
+        Assert.Equal(75, row.PesoKg);
+        Assert.Equal(0, _nlu.Consultas);
+        using var checkScope = host.Services.CreateScope();
+        Assert.Equal(1, (await checkScope.ServiceProvider.GetRequiredService<CapturasDbContext>().CaptureUsage.SingleAsync()).Requests);
+        // Una retoma repetida después del éxito tampoco responde a la aclaración.
+        var repeated = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = "seguir" });
+        var repeatedBody = Deserialize(await repeated.Content.ReadAsStringAsync());
+        Assert.Equal(TextosBot.SeguimosConPendiente, repeatedBody.MensajeAlumno);
+        Assert.Equal(1, repeatedBody.Respuesta.Sesion!.Aclaracion!.Reintento);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Capture_AnalysisFailure_PreservesExistingSessionRowsAndClarification(bool missingEntities)
+    {
+        using var client = await Client();
+        var previousActivity = DateTime.UtcNow.AddMinutes(-10);
+        await ConDbAsync(async db =>
+        {
+            db.SesionesCaptura.Add(new()
+            {
+                AlumnoId = 1, Estado = EstadoSesionCaptura.EsperandoAclaracion, UltimaActividadUtc = previousActivity,
+                RowVersion = 7,
+                AclaracionPendiente = new() { Campo = "ejercicio", Reintento = 1, ExpiraUtc = DateTime.UtcNow.AddHours(20) },
+                Registros = [new() { EjercicioCrudo = "Jalón", NroSerie = 1, Reps = 12, PesoKg = 75, Unidad = Unidad.Kg }],
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+        _nlu.Guion("Texto pendiente", new("Texto pendiente", missingEntities
+            ? Clasif(IntentoCaptura.CargaEjercicio) : ClasificacionIntent.Fallo("Timeout del proveedor"), null, null));
+
+        var response = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = "Texto pendiente" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await ConDbAsync(async db =>
+        {
+            var session = await db.SesionesCaptura.Include(s => s.AclaracionPendiente).Include(s => s.Registros).SingleAsync();
+            Assert.Equal(EstadoSesionCaptura.EsperandoAclaracion, session.Estado);
+            Assert.Equal(previousActivity, session.UltimaActividadUtc);
+            Assert.Equal(7, session.RowVersion);
+            Assert.Equal(1, session.AclaracionPendiente!.Reintento);
+            var row = Assert.Single(session.Registros);
+            Assert.Equal(12, row.Reps); Assert.Equal(75, row.PesoKg);
+            return true;
+        });
     }
 
     [Fact]
@@ -351,6 +423,91 @@ public class CapturaTextoEndpointTests : IDisposable
     }
 
     // ─── Ayudas ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Capture_ObservationsOnEarlierExercise_ResolvesLastAndPreservesExistingNotesThroughConfirmation()
+    {
+        const string exercise = "Press de banca inclinado con mancuernas";
+        const string drop = "Realicé un drop set con ocho repeticiones y 40 kilos por lado";
+        using var client = await Client();
+        foreach (var (name, count) in new[] { (exercise, 4), (exercise, 2), ("Remo", 2) })
+        {
+            var text = $"{name}, {count} series de doce con veinte kilos";
+            var entities = new EntidadesNlu(name, null, count, 12, 20, Unidad.Kg, null, null, null, null, name);
+            _nlu.Guion(text, new(text, Clasif(IntentoCaptura.CargaEjercicio), entities, null));
+            (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = text })).EnsureSuccessStatusCode();
+        }
+        var empty = new EntidadesNlu(null, null, null, null, null, null, null, null, null, null);
+        var commands = new[]
+        {
+            ($"{exercise}, observaciones de la primera serie: nota anterior", empty with
+                { EjercicioTexto = exercise, EjercicioNormalizado = exercise, SerieOrdinal = 1, Observations = "Nota anterior" }),
+            ($"{exercise}, observaciones en la última serie: {drop}", empty with
+                { EjercicioTexto = exercise, EjercicioNormalizado = exercise, TargetsLastSeries = true, Observations = drop }),
+            ($"{exercise}, observaciones: buen control", empty with
+                { EjercicioTexto = exercise, EjercicioNormalizado = exercise, Observations = "Buen control" }),
+            ("Observaciones: control del remo", empty with { Observations = "Control del remo" }),
+        };
+        RespuestaCapturaTextoVista? captured = null;
+        foreach (var (text, entities) in commands)
+        {
+            _nlu.Guion(text, new(text, Clasif(IntentoCaptura.CargaSerie), entities, null));
+            var response = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = text });
+            response.EnsureSuccessStatusCode();
+            captured = Deserialize(await response.Content.ReadAsStringAsync());
+        }
+        var rows = captured!.Respuesta.Sesion!.Filas;
+        Assert.Equal(8, rows.Count);
+        Assert.Equal("Nota anterior", rows[0].Observations);
+        Assert.All(rows.Skip(1).Take(4), row => Assert.Equal("Buen control", row.Observations));
+        Assert.Equal(drop, rows[5].Observations);
+        Assert.All(rows.Skip(6), row => Assert.Equal("Control del remo", row.Observations));
+        Assert.All(rows, row => { Assert.Equal(12, row.Reps); Assert.Equal(20, row.PesoKg); });
+        var repeated = commands[1];
+        var noOp = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = repeated.Item1 });
+        noOp.EnsureSuccessStatusCode();
+        Assert.True(Deserialize(await noOp.Content.ReadAsStringAsync()).PreserveDraft);
+        var confirmed = await client.PostAsJsonAsync("/api/planillas/confirmar", new { alumnoId = 1 });
+        confirmed.EnsureSuccessStatusCode();
+        var snapshot = await confirmed.Content.ReadFromJsonAsync<PlanillaConfirmadaVista>(JsonOptions);
+        Assert.Equal(rows.Select(row => row.Observations), snapshot!.Filas.Select(row => row.Observations));
+    }
+
+    [Fact]
+    public async Task Capture_ReportedSupinatedAndPronatedDictations_PreservesSeparateRowsAndSnapshot()
+    {
+        const string supinated = "Jalón al pecho con agarre supino";
+        const string pronated = "Jalón al pecho con agarre prono";
+        const string first = "jalón al pecho con agarre supino, cuatro series, doce repeticiones, primera serie aproximación, doce repeticiones con 20 kilogramos, segunda serie aproximación, diez repeticiones con 40 kilogramos, tercera serie efectiva, diez repeticiones con 20 kilogramos, cuarta serie efectiva, ocho repeticiones con 100 kilogramos";
+        const string second = "jalón al pecho con agarre prono, dos series. Primera serie aproximación, diez repeticiones con 100 kilogramos. Segunda serie efectiva, doce repeticiones con 115 kilogramos";
+        // NLU simulado deliberadamente defectuoso: pierde el agarre en ambos nombres normalizados.
+        var common = new EntidadesNlu(supinated, null, 4, 12, null, Unidad.Kg, null, null, null, null, "Jalón al pecho",
+            Series: [new(1, 12, 20, Comments: "aproximación"), new(2, 10, 40, Comments: "aproximación"),
+                new(3, 10, 20, Comments: "efectiva"), new(4, 8, 100, Comments: "efectiva")]);
+        _nlu.Guion(first, new(first, Clasif(IntentoCaptura.CargaEjercicio), common, null));
+        _nlu.Guion(second, new(second, Clasif(IntentoCaptura.CargaEjercicio), common with
+        {
+            EjercicioTexto = pronated, CantidadSeries = 2, Reps = null,
+            Series = [new(1, 10, 100, Comments: "aproximación"), new(2, 12, 115, Comments: "efectiva")],
+        }, null));
+        using var client = await Client();
+        (await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = first })).EnsureSuccessStatusCode();
+
+        var response = await client.PostAsJsonAsync("/api/capturas/1/texto", new { texto = second });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = Deserialize(await response.Content.ReadAsStringAsync());
+        var rows = body.Respuesta.Sesion!.Filas;
+        Assert.Equal(new[] { supinated, pronated }, rows.Select(row => row.EjercicioCanonico).Distinct());
+        Assert.Equal(new[] { 1, 2, 3, 4, 1, 2 }, rows.Select(row => row.NroSerie));
+        Assert.Equal(new int?[] { 12, 10, 10, 8, 10, 12 }, rows.Select(row => row.Reps));
+        Assert.Equal(new decimal?[] { 20, 40, 20, 100, 100, 115 }, rows.Select(row => row.PesoKg));
+        var confirmed = await client.PostAsJsonAsync("/api/planillas/confirmar", new { alumnoId = 1 });
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        var snapshot = await confirmed.Content.ReadFromJsonAsync<PlanillaConfirmadaVista>(JsonOptions);
+        Assert.Equal(new[] { supinated, pronated }, snapshot!.Filas.Select(row => row.EjercicioCanonical).Distinct());
+        Assert.Equal(new[] { 1, 2, 3, 4, 1, 2 }, snapshot.Filas.Select(row => row.NroSerie));
+    }
 
     private Task<HttpClient> Client() => AuthTestClient.ForSeededStudent(_factory);
 

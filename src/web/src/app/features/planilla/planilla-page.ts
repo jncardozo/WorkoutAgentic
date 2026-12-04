@@ -76,11 +76,12 @@ const INTERVALO_ENCUESTA_MS = 10_000;
 export class PlanillaPage {
   private readonly destroyRef = inject(DestroyRef);
   readonly capturePaused = signal(false);
+  readonly pauseDialogOpen = signal(false);
   readonly checkingCapture = signal(false);
   readonly resumingCapture = signal(false);
   readonly captureCheckError = signal<string | null>(null);
   readonly resumeError = signal<string | null>(null);
-  readonly captureUnavailable = computed(() => this.capturePaused() || this.checkingCapture() || this.resumingCapture() || this.captureCheckError() !== null);
+  readonly captureUnavailable = computed(() => this.capturePaused() || this.pauseDialogOpen() || this.checkingCapture() || this.resumingCapture() || this.captureCheckError() !== null);
   private inactivityTimer: ReturnType<typeof setTimeout> | null = null;
   private inactivityDeadline: number | null = null;
   private serverResumeRequired = false;
@@ -116,8 +117,9 @@ export class PlanillaPage {
 
   /** Salir con ratón, tacto o teclado guarda sin interrumpir cambios entre celdas. */
   saveOutsideGrid(event: Event): void {
-    if (!this.inlineLocked() || this.accionEnCurso() || this.capturaEnCurso()) return;
+    if (!this.inlineLocked() || this.accionEnCurso() || this.capturaEnCurso() || this.captureUnavailable()) return;
     const target = event.target;
+    if (target instanceof Element && target.closest('#capture-session-paused')) return;
     if (!(target instanceof Node) || this.exerciseGrid()?.nativeElement.contains(target)) return;
     const row = this.filas().find(row => row.id === this.filaEditandoId());
     if (!row) return;
@@ -151,6 +153,7 @@ export class PlanillaPage {
   canLeave(): Promise<boolean> { return this.trainingEditor()?.requestLeave() ?? Promise.resolve(!this.inlineLocked() && !this.accionEnCurso()); }
 
   private consumeBack(): boolean {
+    if (this.pauseDialogOpen()) return true;
     if (this.dictado.escuchando()) { this.dictado.detener(); return true; }
     if (this.trainingEditorOpen()) { void this.trainingEditor()?.cancel(); return true; }
     if (this.vistaPrevia()) { this.cerrarPrevisualizacion(); return true; }
@@ -310,6 +313,7 @@ export class PlanillaPage {
         this.historialPlanillas.set([]);
         this.historialAbierto.set(false);
         this.confirmationOpen.set(false);
+        this.pauseDialogOpen.set(false);
         this.nuevoEntrenamiento.set(false);
         this.reporteDesdeHistorial.set(false);
         this.cerrarBorradores();
@@ -410,6 +414,7 @@ export class PlanillaPage {
   private checkInactivityDeadline(): void {
     const paused = this.serverResumeRequired || (this.inactivityDeadline !== null && Date.now() > this.inactivityDeadline);
     this.capturePaused.set(paused);
+    if (paused) this.pauseDialogOpen.set(true);
     if (paused && this.dictado.escuchando()) this.dictado.detener();
   }
 
@@ -421,22 +426,28 @@ export class PlanillaPage {
 
   resumeCapture(): void {
     this.checkInactivityDeadline();
-    if (!this.capturePaused() || this.checkingCapture() || this.resumingCapture() || this.capturaEnCurso()
-      || this.accionEnCurso() || this.inlineLocked() || this.altaAbierta()) return;
+    if ((!this.capturePaused() && !this.pauseDialogOpen()) || this.checkingCapture() || this.resumingCapture()
+      || this.capturaEnCurso() || this.accionEnCurso()) return;
     ++this.sessionReadVersion;
     this.resumingCapture.set(true);
     this.resumeError.set(null);
     this.planillaApi.capturarTexto(this.alumnoId(), 'seguir').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => {
-        this.sesion.set(response.respuesta);
+        const local = this.sesion();
+        // La retoma solo cambia metadatos. Conservar las filas que respaldan
+        // borradores abiertos para no reiniciar el editor ni su control de cambios.
+        this.sesion.set(local?.sesion && response.respuesta.sesion
+          && (this.inlineLocked() || this.altaAbierta() || this.trainingEditorOpen())
+          ? { ...response.respuesta, sesion: { ...response.respuesta.sesion, filas: local.sesion.filas } }
+          : response.respuesta);
         this.updateCaptureAvailability(response.respuesta.sesion);
         this.resumingCapture.set(false);
         this.captureCheckError.set(null);
         if (this.capturePaused()) this.resumeError.set('La sesión sigue pausada. Volvé a intentar retomarla.');
         else {
+          this.pauseDialogOpen.set(false);
           this.showCaptureMessage(response.mensajeAlumno);
           this.fallaCaptura.set(null);
-          this.entradaCaptura()?.nativeElement.focus({ preventScroll: true });
         }
       },
       error: error => {
@@ -510,7 +521,7 @@ export class PlanillaPage {
         this.sesion.set(respuesta.respuesta);
         this.updateCaptureAvailability(respuesta.respuesta.sesion);
         this.showCaptureMessage(respuesta.mensajeAlumno);
-        if (!this.capturePaused()) this.borradorCaptura.set('');
+        if (!this.capturePaused() && !respuesta.preserveDraft) this.borradorCaptura.set('');
         this.capturaEnCurso.set(false);
       },
       error: (error: unknown) => {

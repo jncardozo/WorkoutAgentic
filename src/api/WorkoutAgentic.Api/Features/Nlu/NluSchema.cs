@@ -35,6 +35,7 @@ internal static class NluSchema
         "descanso_segundos": { "type": "integer", "nullable": true },
         "comentarios": { "type": "string", "nullable": true },
         "observaciones": { "type": "string", "nullable": true },
+        "ultima_serie": { "type": "boolean", "nullable": true },
         "es_rm": { "type": "boolean", "nullable": true },
         "series": {
           "type": "array",
@@ -66,7 +67,7 @@ internal static class NluSchema
           "required": ["campo", "pregunta"]
         }
       },
-      "required": ["intent", "confianza", "ejercicio", "ejercicio_normalizado", "serie", "cantidad_series", "repeticiones", "peso", "unidad", "tiempo_segundos", "descanso_segundos", "comentarios", "observaciones", "es_rm", "series", "aclarar"]
+      "required": ["intent", "confianza", "ejercicio", "ejercicio_normalizado", "serie", "cantidad_series", "repeticiones", "peso", "unidad", "tiempo_segundos", "descanso_segundos", "comentarios", "observaciones", "ultima_serie", "es_rm", "series", "aclarar"]
     }
     """;
 

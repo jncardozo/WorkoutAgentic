@@ -37,6 +37,7 @@ internal sealed partial class SesionCapturaServicio
 
     private static bool IsObservationUpdate(EntidadesNlu entities) =>
         entities.CantidadSeries is null
+        && entities.TiempoSegundos is null && entities.DescansoSegundos is null
         && (entities.Series is { Count: > 0 } details
             ? !HasData(CommonData(entities)) && details.All(IsObservationOnly)
             : IsObservationOnly(CommonData(entities)));
@@ -46,6 +47,8 @@ internal sealed partial class SesionCapturaServicio
         if (!analysis.Clasificacion.Exito) return TextosBot.FalloLectura;
         if (!EsIntentoDeCarga(analysis)) return null;
         if (analysis.Entidades is not { } entities) return TextosBot.FalloLectura;
+        var observationValidation = ValidateObservationRequest(analysis);
+        if (observationValidation is not null) return observationValidation;
         if (entities.CampoAclarar is { Length: > 0 } field && field != "ejercicio")
             return entities.PreguntaAclarar ?? InvalidDetails;
         if (entities.CantidadSeries is < 1 or > MaxSeriesLote || entities.SerieOrdinal is < 1)
@@ -78,7 +81,7 @@ internal sealed partial class SesionCapturaServicio
         return null;
     }
 
-    private static void ApplyValues(RegistroParcial row, SeriesDetail detail)
+    private static void ApplyValues(RegistroParcial row, SeriesDetail detail, bool preserveExistingObservations = false)
     {
         if (detail.Reps is { } reps) row.Reps = reps;
         if (detail.Weight is not null || detail.Unit == Unidad.PesoCorporal)
@@ -86,7 +89,9 @@ internal sealed partial class SesionCapturaServicio
             (row.PesoKg, row.Unidad) = NormalizarValores(detail.Weight, detail.Unit);
         }
         if (!string.IsNullOrWhiteSpace(detail.Comments)) row.Comments = detail.Comments.Trim();
-        if (!string.IsNullOrWhiteSpace(detail.Observations)) row.Observations = detail.Observations.Trim();
+        if (!string.IsNullOrWhiteSpace(detail.Observations)
+            && (!preserveExistingObservations || string.IsNullOrWhiteSpace(row.Observations)))
+            row.Observations = detail.Observations.Trim();
         if (detail.IsOneRepMax is { } isOneRepMax) row.IsOneRepMax = isOneRepMax;
     }
 
@@ -108,16 +113,17 @@ internal sealed partial class SesionCapturaServicio
         if (all.Count == 0)
             return new(IsObservationUpdate(entities)
                 ? "No hay series cargadas en esta sesión. Cargá el ejercicio y sus series antes de agregar observaciones."
-                : TextosBot.FueraDeRegla, session.Id, false);
+                : TextosBot.FueraDeRegla, session.Id, false, PreserveDraft: IsObservationUpdate(entities));
 
         var name = entities.EjercicioNormalizado ?? entities.EjercicioTexto;
         if (entities.CampoAclarar == "ejercicio" && (name is not null || IsObservationUpdate(entities)))
-            return new(TextosBot.PreguntaEjercicioAbierta(entities.PreguntaAclarar), session.Id, false);
+            return new(TextosBot.PreguntaEjercicioAbierta(entities.PreguntaAclarar), session.Id, false, PreserveDraft: true);
 
         var observationUpdate = IsObservationUpdate(entities);
         // Preserve ADR-0014: a known ordinal in the live batch may be completed
         // while its exercise name is still being clarified.
         var pendingLiveSeries = observationUpdate && string.IsNullOrWhiteSpace(name)
+            && entities.TargetsLastSeries is not true
             && !IsExerciseObservation(entities) && session.AclaracionPendiente?.Campo == "ejercicio";
         List<RegistroParcial> candidates;
         if (string.IsNullOrWhiteSpace(name) && observationUpdate && !pendingLiveSeries)
@@ -126,7 +132,7 @@ internal sealed partial class SesionCapturaServicio
             var latest = all.MaxBy(r => r.Id)!;
             name = ExerciseName(latest);
             if (string.IsNullOrWhiteSpace(name) || latest.PendienteAclaracion || latest.DescripcionPendiente)
-                return new(ObservationExerciseQuestion, session.Id, false);
+                return new(ObservationExerciseQuestion, session.Id, false, PreserveDraft: true);
             candidates = all.Where(r => SameExerciseName(ExerciseName(r), name)).ToList();
         }
         else
@@ -136,30 +142,30 @@ internal sealed partial class SesionCapturaServicio
                 : all.Where(r => MatchesExercise(r, name, entities.EjercicioTexto)).ToList();
         }
 
+        if (!string.IsNullOrWhiteSpace(name) && (ExerciseVariantGuard.HasDifferentGrips(candidates)
+            || candidates.Select(ExerciseName).Select(NormalizeExerciseName).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1))
+            return new(observationUpdate ? ObservationExerciseQuestion : ExerciseVariantGuard.Clarification,
+                session.Id, false, PreserveDraft: true);
+
         if (observationUpdate)
         {
             if (candidates.Count == 0)
-                return new($"No encontré el ejercicio {name} en esta sesión. {ObservationExerciseQuestion}", session.Id, false);
+                return new($"No encontré el ejercicio {name} en esta sesión. {ObservationExerciseQuestion}", session.Id, false, PreserveDraft: true);
             if (candidates.Select(ExerciseName).Select(NormalizeExerciseName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1
                 || (!pendingLiveSeries && candidates.Any(r => r.PendienteAclaracion || r.DescripcionPendiente)))
-                return new(ObservationExerciseQuestion, session.Id, false);
+                return new(ObservationExerciseQuestion, session.Id, false, PreserveDraft: true);
             name = ExerciseName(candidates[0]);
         }
 
         name ??= candidates.FirstOrDefault()?.EjercicioCanonico
             ?? candidates.FirstOrDefault()?.EjercicioCrudo ?? "el ejercicio";
-        if (IsExerciseObservation(entities))
-        {
-            // No ordinal is invented: the note explicitly targets the exercise as a whole.
-            foreach (var row in candidates) row.Observations = entities.Observations!.Trim();
-            return new($"Observaciones guardadas en las {candidates.Count} series de {name}. Revisalas en la cuadrícula.", session.Id, false);
-        }
+        if (observationUpdate) return ApplyObservationUpdate(session, entities, candidates, name, analysis.TextoProcesado);
         var targets = new List<(RegistroParcial Row, SeriesDetail Detail)>();
         foreach (var detail in details)
         {
             var matches = candidates.Where(r => r.NroSerie == detail.Ordinal).ToList();
             if (matches.Count == 0)
-                return new(TextosBot.SerieSinFila(name, detail.Ordinal), session.Id, false);
+                return new(TextosBot.SerieSinFila(name, detail.Ordinal), session.Id, false, PreserveDraft: true);
             if (matches.Count != 1)
                 return new($"Hay más de una serie {detail.Ordinal} de {name}. Editá la fila correspondiente en la cuadrícula; no cambié los datos.", session.Id, false);
             var candidate = new RegistroParcial
@@ -174,9 +180,11 @@ internal sealed partial class SesionCapturaServicio
         }
 
         // Validate every destination before changing any row: no partial updates.
+        var preservedObservations = targets.Any(t => !string.IsNullOrWhiteSpace(t.Row.Observations)
+            && !string.IsNullOrWhiteSpace(t.Detail.Observations));
         foreach (var (row, detail) in targets)
         {
-            ApplyValues(row, detail);
+            ApplyValues(row, detail, preserveExistingObservations: true);
             row.PendienteAclaracion = false;
         }
         var message = targets.Count == 1
@@ -185,6 +193,7 @@ internal sealed partial class SesionCapturaServicio
             : $"Actualizadas {targets.Count} series de {name}.";
         if (targets.Any(t => t.Detail.Comments is not null || t.Detail.Observations is not null))
             message += " Notas guardadas en la cuadrícula.";
+        if (preservedObservations) message += " Las observaciones que ya estaban cargadas se conservaron.";
         var incomplete = targets.Select(t => t.Row).Where(r => !ReglaCompletitudSeries.EstaCompleta(r)).ToList();
         if (incomplete.Count > 0) message += " " + ReglaCompletitudSeries.MensajeParaCompletar(incomplete);
         return new(message, session.Id, false);
@@ -204,6 +213,7 @@ internal sealed partial class SesionCapturaServicio
         && string.Equals(NormalizeExerciseName(left), NormalizeExerciseName(right), StringComparison.OrdinalIgnoreCase);
 
     private static bool MatchesExercise(RegistroParcial row, string normalized, string? raw) =>
-        SameExerciseName(ExerciseName(row), normalized) || SameExerciseName(row.EjercicioCrudo, normalized)
-        || (raw is not null && (SameExerciseName(row.EjercicioCrudo, raw) || SameExerciseName(ExerciseName(row), raw)));
+        ExerciseVariantGuard.MatchesGrip(normalized, row)
+        && (SameExerciseName(ExerciseName(row), normalized) || SameExerciseName(row.EjercicioCrudo, normalized)
+            || (raw is not null && (SameExerciseName(row.EjercicioCrudo, raw) || SameExerciseName(ExerciseName(row), raw))));
 }

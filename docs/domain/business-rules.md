@@ -38,6 +38,12 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   coincidencia inequívoca de nombre y ordinal. Ninguna actualización crea filas.
   Se valida todo antes de aplicar: un destino inexistente o ambiguo impide cambios
   parciales. Los valores omitidos no borran datos previos.
+- **Variantes de ejercicio (ADR-0075):** prono, supino y neutro identifican agarres
+  distintos; un prefijo común no autoriza agruparlos ni actualizar otra variante.
+  La normalización conserva el agarre explícito o utiliza el nombre literal
+  comprobable; si pierde esa información, pide aclaración conservando el dictado.
+  Un alta de prono tras cuatro series de supino crea su propio bloque 1..N,
+  sin modificar las series previas. La misma identidad conserva su continuidad.
 - **Notas distintas**: Comentarios almacena el propósito de la serie (aproximación,
   entrada en calor, calentamiento, efectiva); Observaciones almacena sensaciones
   e incidentes del alumno. Son opcionales y nunca se deducen. Se conservan al
@@ -51,6 +57,16 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   referencias de destino no se guardan como parte de la observación. Se conservan
   lateralidad, negación y todos los demás datos de las series. Los campos numéricos,
   RM y Comentarios no heredan este alcance por defecto.
+- **Alcance relativo y notas existentes (ADR-0076):** el nombre también puede
+  preceder a «observaciones» y seleccionar un ejercicio anterior. «Última serie»
+  se resuelve al mayor ordinal real de ese ejercicio, incluyendo sus distintos
+  lotes. Primera/segunda/tercera/etc., «serie seis» o «serie número seis» indican
+  el número dicho, para cualquier cantidad de filas. Las notas nuevas se guardan
+  solo en campos vacíos de los destinos; las notas existentes se conservan sin
+  concatenar ni redirigir a otras series. Si no se pudo guardar ninguna, informar
+  y conservar el dictado. La edición manual sigue permitiendo corregir o borrar.
+  Los números del relato de un drop set no modifican las reps ni el peso de la
+  serie. Un destino o máximo duplicado/contradictorio requiere aclaración.
 - **Regla para avanzar de ejercicio (ADR-0020)**: cada serie debe tener
   repeticiones y peso antes de iniciar el siguiente ejercicio. El peso puede ser
   una carga numérica en kg o «al cuerpo». Reps y peso se pueden completar en
@@ -70,9 +86,9 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   datos SE APLICA igual al lote vivo y la pregunta queda viva sin reintento
   (ADR-0014, enmienda 2026-10-23 por feedback real). Si el análisis llega con
   `Exito = false` (LLM caído: cuota 429, red, salida corrupta), el mensaje
-  puede ser válido — solo no se pudo LEER: responde «No pude leer bien esos
-  datos 🙂 ¿Me los pasás de nuevo?» SIN reintento, SIN abandono y sin tocar
-  filas (ADR-0014).
+  puede ser válido — solo no se pudo LEER. La API de la SPA devuelve 503 con
+  `capture_analysis_unavailable`, conserva el dictado para reenviar y no aplica
+  cambios de estado, actividad, filas ni intentos de aclaración (ADR-0074).
 - El cierre explícito ("terminé", "listo", "ya está") pasa la sesión a `LISTA`.
   El alumno también puede confirmar directamente desde la SPA cuando termina de
   cargar; la confirmación acepta sesiones `EnCurso` o `Lista` sin aclaraciones
@@ -80,8 +96,11 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
 - **[SUPUESTO]** Inactividad 2 h → estado `EXPIRADA` con aviso al alumno ("Tu carga
   quedó pausada. Escribí 'seguir' para continuarla."); los parciales quedan guardados
   y se pueden reanudar con "seguir".
-- La SPA avisa de esa pausa antes de dictar o enviar y ofrece «Retomar sesión»,
-  que envía solo «seguir» tras la acción explícita del alumno (ADR-0068).
+- La SPA avisa de esa pausa con un pop-up obligatorio antes de continuar y ofrece
+  «Retomar sesión», que envía solo «seguir» tras la acción explícita del alumno.
+  Se cierra al confirmar la API la retoma; un fallo conserva el pop-up y permite
+  reintentar. El comando no consulta al NLU ni consume cuota de IA; conserva filas,
+  aclaraciones y borradores sin guardar ediciones automáticamente (ADR-0074).
   Consultar el estado no renueva la actividad ni cambia registros. Se conservan
   filas, aclaraciones y texto pendiente, incluso si la pausa se detecta al enviar.
 

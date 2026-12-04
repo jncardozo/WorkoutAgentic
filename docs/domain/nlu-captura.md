@@ -40,6 +40,7 @@ propuesta por el LLM. Sin ejercicio o cantidad/ordinal para un alta: guía, sin 
 | repeticiones, peso, unidad | Datos comunes explícitos de un alta, o de una única actualización histórica |
 | comentarios | Tipo/propósito dicho: aproximación, entrada en calor, calentamiento, efectiva |
 | observaciones | Sensaciones o incidentes expresados, sin diagnóstico ni interpretación médica |
+| ultima_serie | True solo para una observación posterior con referencia relativa a «última serie»; null en referencias numéricas, altas y demás casos. El backend consulta el ordinal máximo real (ADR-0076) |
 | es_rm | Declaración de 1RM: true marca, false quita explícitamente, null conserva; también en cada detalle de series (ADR-0055) |
 | series | Lista de detalles con serie, repeticiones, peso, unidad, comentarios, observaciones |
 | aclarar | Campo y pregunta abierta cuando el contenido es realmente ambiguo |
@@ -63,11 +64,35 @@ Nombre explícito al comienzo o dentro del relato identifica un ejercicio de la
 sesión; sin nombre, el backend resuelve el último ejercicio realmente cargado.
 «Observaciones serie 4» sin relato pide qué observación quiere guardar.
 
+**Amplía ADR-0076:** el nombre puede preceder a «observaciones» y seleccionar un
+ejercicio anterior. «Última serie», «serie última» y «serie final» usan
+`ultima_serie=true`, sin suponer un número. Su destino es el mayor ordinal existente
+de ese ejercicio; un máximo duplicado requiere aclaración. Las formas ordinales,
+cardinales y numéricas («sexta serie», «serie seis», «serie número seis», «serie 6»)
+seleccionan el número expresado, que solo será el último si coincide con ese máximo.
+La regla no está limitada a cuatro o seis series.
+
+Las observaciones nuevas llenan únicamente los campos vacíos de los destinos.
+Se conservan las notas previas sin concatenar ni desviar la nueva nota a otra
+serie. Cuando todos los destinos ya tienen nota, informar y conservar el borrador.
+En un alta nueva se mantiene la precedencia de notas particulares sobre comunes;
+la edición manual puede corregir/borrar una nota existente explícitamente.
+
 Peso: kg por defecto; lb se convierte en backend ×0,45359237, redondeo a dos
  decimales away-from-zero; «al cuerpo» → PesoCorporal y peso null. Reps >=1,
 peso >=0. No aceptar simultáneamente peso numérico y peso corporal.
 Las notas son opcionales; no se deduce que una serie sea efectiva o calentamiento.
 Conservar las expresiones del alumno y su sentido, incluyendo lateralidad y negación.
+
+La identidad incluye la variante completa. «Jalón al pecho con agarre prono» y
+«Jalón al pecho con agarre supino» son ejercicios distintos aunque compartan el
+movimiento base. No quitar ni sustituir agarre, equipo, inclinación o lateralidad
+expresados al normalizar. La protección de agarres de ADR-0075 contrasta prono,
+supino y neutro contra el nombre literal y el prefijo del dictado: si la etiqueta
+normalizada pierde/cambia un agarre, usar el nombre literal comprobable en el texto.
+Si tampoco se puede conservar desde allí, pedir aclaración sin aplicar el mensaje
+y conservando el borrador. Una mención de agarre dentro de observaciones no cambia
+por sí sola el ejercicio destino.
 
 ## 3. Filas destino, estado y atomicidad
 
@@ -97,7 +122,9 @@ Conservar las expresiones del alumno y su sentido, incluyendo lateralidad y nega
 - Validar TODOS los detalles y destinos antes de aplicar. Valores inválidos,
   ordinales repetidos o fuera de lote, o alcance ambiguo: ninguna fila cambia.
 - Solo se escriben valores presentes. Datos omitidos conservan lo existente;
-  el último valor explícito reemplaza el anterior. La edición manual permite borrar notas.
+  el último valor explícito de reps/peso/comentarios/RM reemplaza el anterior.
+  Observaciones posteriores completan campos vacíos sin reemplazar notas previas
+  (ADR-0076). La edición manual permite corregir o borrar notas.
 - Reps + carga (numérica o al cuerpo) determinan completitud; comentarios y
   observaciones no son obligatorios. ADR-0020 bloquea otro lote mientras existan
   series incompletas. La SPA identifica los faltantes.
@@ -105,7 +132,9 @@ Conservar las expresiones del alumno y su sentido, incluyendo lateralidad y nega
   el snapshot y una carga nueva no modifica una planilla confirmada.
 - «Retomar sesión» en la SPA envía únicamente «seguir» por el flujo existente;
   es una acción explícita separada del borrador de entrenamiento. Conserva las
-  aclaraciones y no interpreta ni aplica automáticamente ese borrador (ADR-0068).
+  aclaraciones y no interpreta ni aplica automáticamente ese borrador. Se reconoce
+  determinísticamente, sin llamada NLU ni cuota de IA. El diálogo de pausa bloquea
+  el fondo hasta que la API confirme la retoma (ADR-0074).
 
 ## 4. Aclaraciones
 
@@ -118,8 +147,57 @@ con las marcas históricas de pendiente. Fallos de infraestructura no cuentan.
 Ambigüedad de alcance, serie o valor: responder la pregunta abierta en la SPA y no
 aplicar el mensaje. El alumno reenvía el dictado con el detalle aclarado; no se abre
 otra aclaración persistida. Un dato simplemente ausente queda null, sin inventarlo.
+La respuesta de validación indica `preserveDraft=true` para conservar el dictado
+y corregirlo. Fallo de clasificación/extracción es un error técnico HTTP 503 con
+`capture_analysis_unavailable`, no una ambigüedad ni una captura aceptada (ADR-0074).
 
 ## 5. Corpus y pruebas
+
+- «Press de banca inclinado con mancuernas, observaciones en la última serie
+  realicé un drop set con ocho repeticiones y 40 kilos por lado» → buscar ese
+  ejercicio, aunque no sea el último cargado, y llenar solo Observaciones de su
+  ordinal máximo real. Con 4 + 2 series del mismo ejercicio, apuntar a la 6.
+  Ocho reps y 40 kilos por lado quedan en el relato, sin cambiar reps/peso/unidad.
+- «Observaciones en la sexta serie […]», «serie seis», «serie número seis» y
+  «serie 6» → serie 6 del último ejercicio si no se nombra otro. Si tiene doce
+  series, esas expresiones siguen apuntando a la 6; «última serie» apunta a la 12.
+  Probar también primera/segunda/tercera/cuarta/quinta y cantidades mayores.
+- Una observación general con notas previas en series 1 y 4 llena solo las demás
+  filas de ese ejercicio; conserva 1 y 4. Una nota dirigida a la serie 4 ya ocupada
+  conserva esa nota y el borrador del mensaje, sin aplicarlo en otras series.
+- «Cuarta y última serie» cuando el máximo real es 6 → aclarar contradicción,
+  sin modificar notas. «Última serie» con máximo duplicado → aclarar destino.
+- `ultima_serie=true` con un único detalle numerado como 1, si el texto solo dice
+  «última serie», usa el máximo real sin inventar que la primera sea la última.
+  Si el texto dice «última» pero falta la marca relativa, rechazar un ordinal
+  supuesto por el modelo o un alcance global, conservando el dictado.
+
+- Alta «jalón al pecho con agarre supino, cuatro series, doce repeticiones,
+  primera aproximación doce con 20 kg, segunda aproximación diez con 40 kg,
+  tercera efectiva diez con 20 kg, cuarta efectiva ocho con 100 kg», seguida de
+  «jalón al pecho con agarre prono, dos series, primera aproximación diez con
+  100 kg, segunda efectiva doce con 115 kg» → dos ejercicios separados:
+  supino 1..4 (12/20, 10/40, 10/20, 8/100) y prono 1..2 (10/100, 12/115).
+  El alta de prono no modifica filas de supino. Probar también el orden inverso
+  y salidas NLU defectuosas que normalicen ambas variantes al mismo nombre.
+- «Primera serie de jalón al pecho con agarre prono 10 con 100 kg», si solo hay
+  supino en la sesión → no modificar supino ni crear filas implícitas, aunque el
+  modelo proponga supino en `ejercicio_normalizado`; conservar el texto para corregir.
+- Si el texto declara prono y ambos nombres del NLU pierden ese agarre o dicen
+  supino → aclaración sin cambios de filas/actividad. No resolver por prefijo común.
+- «Observaciones: en el agarre supino usé otra máquina», sin ejercicio destino
+  extraído → la observación sigue la regla del último ejercicio; no renombrarlo.
+
+- «jalón al pecho con agarre supino cuatro series primera serie aproximación 12
+  repeticiones con 75 kg estimación y es repeticiones con 90 kg tercera serie
+  efectiva 10 repeticiones con 110 kg cuarta serie efectiva bendiciones con 115 kg
+  observaciones […]» → preguntar por ordinal/repeticiones ilegibles; no convertir
+  «bendiciones» en un número ni asumir que el fragmento de 90 kg es la segunda
+  serie. Con `aclarar`, ninguna fila del mensaje se aplica y el texto se conserva.
+  Las observaciones de un alta siguen en CARGA_EJERCICIO y no sustituyen el nombre
+  por una máquina alternativa mencionada en el relato. Probar parsing/aplicación
+  con proveedor simulado; una prueba del proveedor real requiere autorización para
+  compartir el relato físico original.
 
 - El contrato del proveedor (ADR-0056) exige claves con valores nullable y deja
   límites numéricos/de cantidad en el backend para evitar rechazos por complejidad

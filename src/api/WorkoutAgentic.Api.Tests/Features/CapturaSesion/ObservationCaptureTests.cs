@@ -71,8 +71,8 @@ public sealed partial class SeriesCaptureTests
     {
         await Apply(Entities(count: 2, reps: 10, weight: 40));
         await Apply(Entities(count: 2, reps: 8, weight: 60));
-        await Apply(Entities(null) with { Observations = "Sin molestias" });
         await Apply(Entities(null) with { Series = [new(1, Observations: ShoulderNote), new(3, Observations: ForearmNote)] });
+        await Apply(Entities(null) with { Observations = "Sin molestias" });
 
         Assert.Equal(new[] { ShoulderNote, "Sin molestias", ForearmNote, "Sin molestias" },
             (await Rows()).Select(row => row.Observations));

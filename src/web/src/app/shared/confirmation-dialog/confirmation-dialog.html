@@ -1,5 +1,6 @@
 <dialog #dialog [id]="dialogId()" [attr.aria-labelledby]="dialogId() + '-title'"
-  [attr.aria-describedby]="dialogId() + '-message' + (details().length ? ' ' + dialogId() + '-details' : '')" (cancel)="cancel($event)">
+  [attr.aria-describedby]="dialogId() + '-message' + (details().length ? ' ' + dialogId() + '-details' : '')"
+  [attr.closedby]="dismissible() ? null : 'none'" (cancel)="cancel($event)" (close)="restoreRequiredDialog()">
   <h2 [id]="dialogId() + '-title'">{{ title() }}</h2>
   <p [id]="dialogId() + '-message'">{{ message() }}</p>
   @if (details().length) {
@@ -9,7 +10,9 @@
   }
   @if (error(); as problem) { <p class="error" role="alert">{{ problem }}</p> }
   <div class="actions" [attr.aria-busy]="busy()">
-    <button type="button" class="cancel" autofocus [disabled]="busy()" (click)="cancel()">{{ cancelLabel() }}</button>
-    <button type="button" class="confirm" [disabled]="busy()" (click)="confirm()">{{ busy() ? 'Procesando…' : confirmLabel() }}</button>
+    @if (dismissible()) {
+      <button type="button" class="cancel" autofocus [disabled]="busy()" (click)="cancel()">{{ cancelLabel() }}</button>
+    }
+    <button type="button" class="confirm" [autofocus]="!dismissible()" [disabled]="busy()" (click)="confirm()">{{ busy() ? busyLabel() : confirmLabel() }}</button>
   </div>
 </dialog>

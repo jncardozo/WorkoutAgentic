@@ -49,11 +49,19 @@ internal sealed partial class SesionCapturaServicio(
         var alumno = await db.Alumnos.SingleOrDefaultAsync(a => a.Id == alumnoId, cancellationToken)
                      ?? throw new InvalidOperationException(
                          $"Alumno {alumnoId} inexistente: el borde valida 404 antes de aplicar.");
-        var validation = ValidateCapture(analisis);
+        string? variantQuestion = null;
+        if (EsIntentoDeCarga(analisis) && analisis.Entidades is { } entities)
+        {
+            var variant = ExerciseVariantGuard.Protect(entities, analisis.TextoProcesado,
+                inspectPrefix: !IsObservationUpdate(entities) || HasObservationNamePrefix(analisis.TextoProcesado));
+            analisis = analisis with { Entidades = variant.Entities };
+            variantQuestion = variant.Question;
+        }
+        var validation = variantQuestion ?? ValidateCapture(analisis);
         if (validation is not null)
         {
             var current = await SesionRecienteAsync(alumnoId, cancellationToken);
-            return new(validation, current?.Id ?? 0, AclaracionCreada: false);
+            return new(validation, current?.Id ?? 0, AclaracionCreada: false, PreserveDraft: true);
         }
         return await NucleoAsync(alumno, analisis, ahora, cancellationToken);
     }
@@ -215,6 +223,11 @@ internal sealed partial class SesionCapturaServicio(
         AnalisisCaptura analisis,
         CancellationToken cancellationToken)
     {
+        // Repetir la retoma (por ejemplo desde otra pestaña) no es una
+        // respuesta a la pregunta viva y no consume intentos de aclaración.
+        if (ParseadorAclaraciones.EsSeguir(analisis.TextoProcesado))
+            return new(TextosBot.SeguimosConPendiente, sesion.Id, AclaracionCreada: false);
+
         // CIERRE domina: abandona lo pendiente (UX; ADR-0004) y cierra en Lista.
         if (analisis.Clasificacion is { Exito: true, Intento: IntentoCaptura.Cierre })
         {
@@ -247,7 +260,8 @@ internal sealed partial class SesionCapturaServicio(
             return new(
                 TextosBot.ConRecordatorioPendiente(respuestaDato.MensajeAlumno),
                 sesion.Id,
-                AclaracionCreada: false);
+                AclaracionCreada: false,
+                PreserveDraft: respuestaDato.PreserveDraft);
         }
 
         var resuelta = await IntentarResolverAsync(sesion, aclaracion, analisis, cancellationToken);
@@ -319,11 +333,25 @@ internal sealed partial class SesionCapturaServicio(
         }
 
         var entidades = analisis.Entidades;
+        if (entidades is not null)
+        {
+            var variant = ExerciseVariantGuard.Protect(entidades, texto, inspectPrefix: true);
+            if (variant.Question is not null)
+                return new(variant.Question, sesion.Id, AclaracionCreada: false, PreserveDraft: true);
+            entidades = variant.Entities;
+        }
         var nombre = entidades?.EjercicioNormalizado ?? entidades?.EjercicioTexto;
         if (entidades?.CampoAclarar == "ejercicio" || string.IsNullOrWhiteSpace(nombre) || filas.Count == 0)
         {
             return null;
         }
+
+        // Un nuevo lote de otra variante no responde a la pregunta anterior:
+        // no renombrar las filas pendientes con el ejercicio que se quiso agregar.
+        if (entidades?.CantidadSeries is not null
+            && filas.Any(row => ExerciseVariantGuard.ConflictsWithDeclaredGrip(nombre, row)))
+            return new("Todavía falta aclarar el ejercicio anterior. Indicá su variante antes de cargar otro ejercicio; no cambié las filas.",
+                sesion.Id, AclaracionCreada: false, PreserveDraft: true);
 
         foreach (var fila in filas)
         {

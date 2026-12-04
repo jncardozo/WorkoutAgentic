@@ -16,6 +16,8 @@ export class ConfirmationDialog {
   readonly cancelLabel = input('Cancelar');
   readonly details = input<string[]>([]);
   readonly busy = input(false);
+  readonly busyLabel = input('Procesando…');
+  readonly dismissible = input(true);
   readonly error = input<string | null>(null);
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
@@ -49,10 +51,17 @@ export class ConfirmationDialog {
   cancel(event?: Event): void {
     event?.preventDefault();
     event?.stopPropagation();
-    if (!this.busy()) this.cancelled.emit();
+    if (this.dismissible() && !this.busy()) this.cancelled.emit();
   }
 
   confirm(): void {
     if (this.isOpen() && !this.busy()) this.confirmed.emit();
+  }
+
+  restoreRequiredDialog(): void {
+    // Algunos navegadores/WebViews cierran el diálogo con Atrás/Escape sin
+    // respetar cancel. El requisito sigue vivo hasta la respuesta del servidor.
+    const dialog = this.dialog().nativeElement;
+    if (this.isOpen() && !this.dismissible() && !dialog.open) dialog.showModal();
   }
 }

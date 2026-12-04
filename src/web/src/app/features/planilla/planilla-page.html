@@ -89,16 +89,6 @@
         </p>
       </div>
       <div class="captura">
-        @if (capturePaused()) {
-          <div id="capture-session-notice" class="banner banner-aviso capture-session-notice" role="status" aria-live="polite">
-            <div><strong>Tu sesión está pausada por inactividad</strong><p>Lo que ya cargaste sigue guardado. Retomá la sesión antes de dictar o enviar tu entrenamiento.</p></div>
-            <button type="button" class="btn-enviar resume-capture" (click)="resumeCapture()"
-              [disabled]="resumingCapture() || checkingCapture() || capturaEnCurso() || accionEnCurso() || inlineLocked() || filaEditandoId() !== null || altaAbierta()"
-              [attr.aria-busy]="resumingCapture()">{{ resumingCapture() ? 'Retomando sesión…' : 'Retomar sesión' }}</button>
-            @if (inlineLocked() || filaEditandoId() !== null || altaAbierta()) { <p>Guardá o cancelá los cambios de tus series para retomar la sesión.</p> }
-            @if (resumeError(); as message) { <p role="alert">{{ message }}</p> }
-          </div>
-        }
         @if (checkingCapture()) { <p id="capture-checking" class="meta-captura" role="status">Comprobando la sesión antes de continuar…</p> }
         @if (captureCheckError(); as message) {
           <div class="banner banner-aviso capture-session-notice" role="alert"><p>{{ message }}</p><button type="button" class="btn" [disabled]="checkingCapture()" (click)="refreshCaptureAvailability()">Volver a comprobar</button></div>
@@ -112,7 +102,7 @@
             aria-label="Ejercicio a dictar"
             [value]="borradorCaptura()"
             [readOnly]="captureUnavailable() || capturaEnCurso() || inlineLocked()"
-            [attr.aria-describedby]="capturePaused() ? 'capture-session-notice' : checkingCapture() ? 'capture-checking' : null"
+            [attr.aria-describedby]="pauseDialogOpen() ? 'capture-session-paused-message' : checkingCapture() ? 'capture-checking' : null"
             (input)="borradorCaptura.set($any($event.target).value)"
             (keydown.enter)="$event.preventDefault(); enviarCaptura()"
           ></textarea>
@@ -665,3 +655,10 @@
 }
 
 }
+<app-confirmation-dialog dialogId="capture-session-paused" [isOpen]="pauseDialogOpen()"
+  title="Tu sesión está pausada por inactividad"
+  message="Lo que ya cargaste sigue guardado. Retomá la sesión para continuar con tu entrenamiento. El texto pendiente se conserva."
+  confirmLabel="Retomar sesión" [dismissible]="false"
+  [busy]="resumingCapture() || checkingCapture() || capturaEnCurso() || accionEnCurso()"
+  [busyLabel]="resumingCapture() ? 'Retomando sesión…' : 'Esperá un momento…'"
+  [error]="resumeError()" (confirmed)="resumeCapture()" />

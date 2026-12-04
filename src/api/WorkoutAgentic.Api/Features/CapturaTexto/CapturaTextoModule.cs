@@ -12,7 +12,7 @@ namespace WorkoutAgentic.Api.Features.CapturaTexto;
 public sealed record ComandoTextoCaptura(string Texto);
 
 // La captura por texto devuelve el contrato de sesión refrescada y su respuesta.
-public sealed record RespuestaCapturaTextoVista(RespuestaSesionActual Respuesta, string MensajeAlumno);
+public sealed record RespuestaCapturaTextoVista(RespuestaSesionActual Respuesta, string MensajeAlumno, bool PreserveDraft = false);
 
 // Slice captura por texto (ADR-0009): el alumno dicta (teclado del celular) o
 // escribe; la PWA envía el texto crudo y reutiliza el pipeline NLU → sesión →
@@ -73,21 +73,29 @@ internal static class CapturaTextoModule
             return Results.Problem(statusCode: 429, title: "Hay una captura en curso. Esperá unos segundos y volvé a enviar tu mensaje.",
                 extensions: new Dictionary<string, object?> { ["code"] = "capture_busy" });
         }
-        if (!await quota.TryReserveAsync(alumnoId, cancellationToken))
+        // «seguir» es un comando explícito de sesión: no necesita interpretar
+        // entidades, esperar al proveedor ni consumir presupuesto de IA.
+        var resume = ParseadorAclaraciones.EsSeguir(texto);
+        if (!resume && !await quota.TryReserveAsync(alumnoId, cancellationToken))
         {
             http.Response.Headers.RetryAfter = Math.Max(1, (int)(DateTime.UtcNow.Date.AddDays(1) - DateTime.UtcNow).TotalSeconds).ToString();
             return Results.Problem(statusCode: 429, title: "Se alcanzó el límite diario de interpretación. Tu entrenamiento está conservado; podés seguir revisándolo y editarlo manualmente.",
                 extensions: new Dictionary<string, object?> { ["code"] = "capture_quota_exceeded" });
         }
-        var analisis = await mensajesNlu.AnalizarTextoAsync(texto, cancellationToken);
-        if (analisis is null)
+        var analisis = resume
+            ? new AnalisisCaptura(texto, ClasificacionIntent.Ok(IntentoCaptura.Invalido, null), null, null)
+            : await mensajesNlu.AnalizarTextoAsync(texto, cancellationToken);
+        if (analisis is null || !analisis.Clasificacion.Exito
+            || (analisis.Clasificacion.Intento is IntentoCaptura.CargaEjercicio or IntentoCaptura.CargaSerie
+                && analisis.Entidades is null))
         {
             // Una etapa del análisis falló (sin dato inventado): estado 503,
             // reintentable — nada se aplicó a la sesión.
             return Results.Problem(
                 statusCode: StatusCodes.Status503ServiceUnavailable,
                 title: "No pudimos interpretar la captura",
-                detail: "La etapa de análisis no devolvió resultado. Probá otra vez en unos segundos.");
+                detail: "No pudimos interpretar el texto en este momento. Tu dictado sigue en el cuadro; volvé a enviarlo en unos segundos.",
+                extensions: new Dictionary<string, object?> { ["code"] = "capture_analysis_unavailable" });
         }
 
         var respuesta = await servicio.AplicarTextoAsync(alumnoId, analisis, DateTime.UtcNow, cancellationToken);
@@ -100,6 +108,6 @@ internal static class CapturaTextoModule
                 $"Alumno {alumnoId} desapareció entre aplicar el mensaje y leer la sesión.");
         }
 
-        return Results.Ok(new RespuestaCapturaTextoVista(sesionActual, respuesta.MensajeAlumno));
+        return Results.Ok(new RespuestaCapturaTextoVista(sesionActual, respuesta.MensajeAlumno, respuesta.PreserveDraft));
     }
 }

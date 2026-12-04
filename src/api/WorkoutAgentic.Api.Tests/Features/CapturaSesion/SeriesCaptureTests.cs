@@ -68,6 +68,47 @@ public sealed partial class SeriesCaptureTests : IDisposable
         Assert.Equal(new[] { comment, comment, "efectiva", null }, rows.Select(r => r.Comments));
     }
 
+    [Theory]
+    [InlineData("valor_exacto", "Podrías aclarar el ordinal y las repeticiones del valor suelto con 90 kg y las repeticiones de la cuarta serie que tiene la palabra ilegible?")]
+    [InlineData("reps", "¿Cuántas repeticiones realizaste en la cuarta serie?")]
+    public async Task Capture_SupinatedPulldownWithUnreadableReps_RequestsClarificationWithoutApplyingAnyRows(string clarificationField, string question)
+    {
+        const string text = "jalón al pecho con agarre supino cuatro series primera serie aproximación 12 repeticiones con 75 kg estimación y es repeticiones con 90 kg tercera serie efectiva 10 repeticiones con 110 kg cuarta serie efectiva bendiciones con 115 kg observaciones utilicé otra máquina para completar el ejercicio";
+        var output = JsonSerializer.Serialize(new
+        {
+            intent = "CARGA_EJERCICIO", confianza = 0.8,
+            ejercicio = "jalón al pecho con agarre supino", ejercicio_normalizado = "Jalón al pecho con agarre supino",
+            cantidad_series = 4,
+            series = new[]
+            {
+                new { serie = 1, repeticiones = (int?)12, peso = 75, comentarios = (string?)"aproximación" },
+                new { serie = 2, repeticiones = (int?)null, peso = 90, comentarios = (string?)null },
+                new { serie = 3, repeticiones = (int?)10, peso = 110, comentarios = (string?)"efectiva" },
+                new { serie = 4, repeticiones = (int?)null, peso = 115, comentarios = (string?)"efectiva" },
+            }.Where(detail => clarificationField == "reps" || detail.serie is 1 or 3).ToArray(),
+            aclarar = new { campo = clarificationField, pregunta = question },
+        });
+        // Fixtures reducidos de dos respuestas reales de Gemini del 2026-12-03.
+        // «valor_exacto» es el prompt final; «reps» conserva la respuesta anterior
+        // para verificar que ni su ordinal 2 inferido llegue a persistirse.
+        // Esta prueba se ejecuta offline y no vuelve a llamar al proveedor.
+        using var http = new HttpClient(new NluResponseHandler(output));
+        var nlu = new GeminiNlu(http, Options.Create(new GeminiOptions { ApiKey = "test" }), NullLogger<GeminiNlu>.Instance);
+        var pipeline = new CapturaTextoNlu(nlu, nlu, NullLogger<CapturaTextoNlu>.Instance);
+
+        var analysis = await pipeline.AnalizarTextoAsync(text, default);
+        var response = await service.AplicarTextoAsync(studentId, analysis!, now, default);
+
+        Assert.True(analysis!.Clasificacion.Exito);
+        Assert.Equal(clarificationField == "reps" ? new[] { 1, 2, 3, 4 } : new[] { 1, 3 },
+            analysis.Entidades!.Series!.Select(detail => detail.Ordinal));
+        Assert.Null(analysis.Entidades.Series!.FirstOrDefault(detail => detail.Ordinal == 4)?.Reps);
+        Assert.Equal(question, response.MensajeAlumno);
+        Assert.True(response.PreserveDraft);
+        Assert.Empty(await Rows());
+        Assert.Empty(await db.SesionesCaptura.ToListAsync());
+    }
+
     [Fact]
     public async Task Capture_HackSquatWithDifferentReps_PreservesEachSeriesValues()
     {

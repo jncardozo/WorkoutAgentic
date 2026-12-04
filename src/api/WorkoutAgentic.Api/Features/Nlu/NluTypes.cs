@@ -44,7 +44,8 @@ public sealed record EntidadesNlu(
     string? Comments = null,
     string? Observations = null,
     IReadOnlyList<SeriesDetail>? Series = null,
-    bool? IsOneRepMax = null);
+    bool? IsOneRepMax = null,
+    bool? TargetsLastSeries = null);
 
 // Ordinal relativo 1..N en un alta por cantidad; ordinal real al actualizar.
 public sealed record SeriesDetail(

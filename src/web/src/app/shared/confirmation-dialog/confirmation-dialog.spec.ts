@@ -16,7 +16,7 @@ describe('Confirmación de acciones', () => {
     dialog = fixture.nativeElement.querySelector('dialog');
     dialog.showModal = vi.fn(() => {
       dialog.setAttribute('open', '');
-      dialog.querySelector<HTMLButtonElement>('.cancel')!.focus();
+      dialog.querySelector<HTMLButtonElement>('.cancel, .confirm')!.focus();
     });
     dialog.close = vi.fn(() => dialog.removeAttribute('open'));
   });
@@ -66,5 +66,31 @@ describe('Confirmación de acciones', () => {
     expect(cancelled).toHaveBeenCalledOnce();
     expect(confirmed).not.toHaveBeenCalled();
     expect([...dialog.querySelectorAll('button')].every(button => button.disabled)).toBe(true);
+  });
+
+  it('el modo obligatorio impide cancelar y mantiene la confirmación ocupada hasta la respuesta', async () => {
+    const cancelled = vi.fn(); const confirmed = vi.fn();
+    fixture.componentInstance.cancelled.subscribe(cancelled);
+    fixture.componentInstance.confirmed.subscribe(confirmed);
+    fixture.componentRef.setInput('dismissible', false);
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+    expect(dialog.querySelector('.cancel')).toBeNull();
+    expect(dialog.querySelector('.confirm')?.hasAttribute('autofocus')).toBe(true);
+    const escape = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(cancelled).not.toHaveBeenCalled();
+    dialog.close(); dialog.dispatchEvent(new Event('close'));
+    expect(dialog.open).toBe(true);
+    (dialog.querySelector('.confirm') as HTMLButtonElement).click();
+    expect(confirmed).toHaveBeenCalledOnce();
+    fixture.componentRef.setInput('busy', true);
+    fixture.componentRef.setInput('busyLabel', 'Retomando sesión…');
+    await fixture.whenStable();
+    expect(dialog.textContent).toContain('Retomando sesión…');
+    fixture.componentInstance.confirm();
+    expect(confirmed).toHaveBeenCalledOnce();
+    expect(dialog.open).toBe(true);
   });
 });

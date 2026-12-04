@@ -22,6 +22,12 @@ internal sealed class CapturaTextoNlu(
         var limpio = texto.Trim();
         var clasificacion = await classifier.ClasificarAsync(limpio, cancellationToken);
         var entidades = await extractor.ExtraerAsync(limpio, cancellationToken);
+        if (!clasificacion.Exito || !entidades.Exito)
+        {
+            var error = !clasificacion.Exito ? clasificacion.ErrorTitulo : entidades.ErrorTitulo;
+            logger.LogWarning("No se pudo interpretar la captura: {Error}", error);
+            return new AnalisisCaptura(limpio, ClasificacionIntent.Fallo(error ?? "Fallo de interpretación"), null, null);
+        }
         var analisis = new AnalisisCaptura(
             limpio,
             clasificacion,

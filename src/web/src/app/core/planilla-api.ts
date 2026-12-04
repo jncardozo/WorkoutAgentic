@@ -56,6 +56,7 @@ export interface RespuestaSesionActual {
 export interface RespuestaCapturaTexto {
   respuesta: RespuestaSesionActual;
   mensajeAlumno: string;
+  preserveDraft?: boolean;
 }
 
 export interface ComandoNuevaFila {
