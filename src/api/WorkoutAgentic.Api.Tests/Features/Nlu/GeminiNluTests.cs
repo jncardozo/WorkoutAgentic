@@ -12,6 +12,23 @@ namespace WorkoutAgentic.Api.Tests.Features.Nlu;
 // garantiza UNA llamada del LLM para las dos etapas del mismo texto.
 public class GeminiNluTests
 {
+    [Fact]
+    public async Task Analyze_TechniqueAndIndependentExercise_PropagatesLiteralContinuationThroughPipeline()
+    {
+        var handler = new RecordingHandler(_ => Json(Respuesta(
+            """{"intent":"CARGA_EJERCICIO","confianza":1,"ejercicio":"Press de banca","ejercicio_normalizado":"Press de banca","cantidad_series":1,"repeticiones":12,"peso":40,"observaciones":"Drop set 8 con 10","siguiente_ejercicio_texto":"Remo dos series 10 con 60"}""")));
+        var nlu = Crear(handler);
+        var pipeline = new CapturaTextoNlu(nlu, nlu, NullLogger<CapturaTextoNlu>.Instance);
+
+        var analysis = await pipeline.AnalizarTextoAsync("Press de banca una serie 12 con 40 drop set 8 con 10. Remo dos series 10 con 60", default);
+
+        Assert.Equal("Remo dos series 10 con 60", analysis!.FollowingExerciseText);
+        Assert.Equal("Drop set 8 con 10", analysis.Entidades!.Observations);
+        Assert.Equal(12, analysis.Entidades.Reps);
+        Assert.Equal(40, analysis.Entidades.PesoKg);
+        Assert.Single(handler.Requests);
+    }
+
     [Theory]
     [InlineData("[null]")]
     [InlineData("[{\"serie\":2,\"peso\":40,\"unidad\":\"piedras\"}]")]

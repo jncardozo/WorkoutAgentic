@@ -171,3 +171,19 @@
   .account-trigger > span, .account-trigger .account-chevron { display: none; }
   .account-trigger { min-width: 44px; padding: 10px; }
 }
+
+/* Inicio del alumno: marca original y menú existentes en un marco más liviano. */
+:host:has(app-planilla-page) {
+  .cabeza { padding: 8px 16px; top: 8px; margin-top: 12px; border-radius: 18px; }
+  .marca-logo { width: 210px; }
+  .contenido { padding-top: 20px; }
+}
+@media (max-width: 640px) {
+  :host:has(app-planilla-page) {
+    .cabeza { width: calc(100% - 32px); padding: 6px 10px; margin-top: 8px; gap: 8px; }
+    .marca-logo { width: 180px; }
+    .account-trigger { width: 44px; padding: 10px; }
+    .account-trigger > span, .account-trigger .account-chevron { display: none; }
+    .contenido { padding-top: 16px; }
+  }
+}

@@ -47,6 +47,8 @@ internal sealed partial class SesionCapturaServicio
         if (!analysis.Clasificacion.Exito) return TextosBot.FalloLectura;
         if (!EsIntentoDeCarga(analysis)) return null;
         if (analysis.Entidades is not { } entities) return TextosBot.FalloLectura;
+        var techniqueValidation = ValidateTechniqueCapture(analysis);
+        if (techniqueValidation is not null) return techniqueValidation;
         var observationValidation = ValidateObservationRequest(analysis);
         if (observationValidation is not null) return observationValidation;
         if (entities.CampoAclarar is { Length: > 0 } field && field != "ejercicio")
@@ -196,7 +198,7 @@ internal sealed partial class SesionCapturaServicio
         if (preservedObservations) message += " Las observaciones que ya estaban cargadas se conservaron.";
         var incomplete = targets.Select(t => t.Row).Where(r => !ReglaCompletitudSeries.EstaCompleta(r)).ToList();
         if (incomplete.Count > 0) message += " " + ReglaCompletitudSeries.MensajeParaCompletar(incomplete);
-        return new(message, session.Id, false);
+        return new(message, session.Id, false, Accepted: true);
     }
 
     private const string ObservationExerciseQuestion =

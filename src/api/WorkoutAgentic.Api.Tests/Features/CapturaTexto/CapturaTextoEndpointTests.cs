@@ -19,7 +19,7 @@ namespace WorkoutAgentic.Api.Tests.Features.CapturaTexto;
 // WebApplicationFactory + BD efímera. El NLU es SINTÉTICO (guion texto →
 // análisis): no se llama a proveedores externos; el resto del pipeline
 // (servicio de sesión, catálogo, vistas) corre real.
-public class CapturaTextoEndpointTests : IDisposable
+public partial class CapturaTextoEndpointTests : IDisposable
 {
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

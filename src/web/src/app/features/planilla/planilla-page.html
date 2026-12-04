@@ -45,11 +45,17 @@
     <button type="button" class="btn-enviar" (click)="recargar()">Reintentar</button>
   </div>
 } @else {
-  @if (sesion(); as espacio) {
+  @if (sesion()) {
     <!-- Encabezado y contexto del atleta -->
     <header class="encabezado-planilla">
-      <div class="planilla-identity">
-        <h1>Planilla de {{ espacio.alumno.nombre || 'entrenamiento' }}</h1>
+      <div class="home-welcome">
+        <p class="student-greeting">{{ studentFirstName() ? 'Hola, ' + studentFirstName() : 'Vamos a entrenar' }}</p>
+        <app-training-history class="history-compact" [entries]="historialPlanillas()" [isOpen]="historialAbierto()" [loading]="cargandoHistorial()"
+          [error]="fallaHistorial()?.detalle ?? fallaHistorial()?.titulo ?? null" (opened)="alternarHistorial()"
+          (closed)="historialAbierto.set(false)" (selected)="verPlanillaHistorial($event)" (retry)="retryHistory()"
+          (renamed)="renamedTraining($event)" (removed)="removedTraining($event)" (weeklyReport)="openWeeklyReport($event)" />
+      </div>
+      <h1>{{ planillaConfirmada() ? 'Tu entrenamiento' : 'Tu entrenamiento de hoy' }}</h1>
         <div class="planilla-meta">
           <span class="badge {{ chipEstado().clase }}">
             <span class="pulso" aria-hidden="true"></span>
@@ -63,29 +69,22 @@
               <span>Actualizada {{ viva.ultimaActividadUtc | date: 'dd MMM, HH:mm' }}</span>
             </p>
           }
-        </div>
-      </div>
-      <div class="encabezado-lado">
-        <app-training-history [entries]="historialPlanillas()" [isOpen]="historialAbierto()" [loading]="cargandoHistorial()"
-          [error]="fallaHistorial()?.detalle ?? fallaHistorial()?.titulo ?? null" (opened)="alternarHistorial()"
-          (closed)="historialAbierto.set(false)" (selected)="verPlanillaHistorial($event)" (retry)="retryHistory()"
-          (renamed)="renamedTraining($event)" (removed)="removedTraining($event)" (weeklyReport)="openWeeklyReport($event)" />
         <button type="button" class="btn refresh-training" [disabled]="inlineLocked()" (click)="recargar()" aria-label="Actualizar entrenamiento" title="Actualizar datos desde la app">
           <svg class="icono" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
           </svg>
-          <span class="refresh-label">Actualizar</span>
+          <span class="sr-solo">Actualizar</span>
         </button>
-      </div>
+        </div>
     </header>
 
     <!-- Panel de dictado (ADR-0009): siempre disponible; tras una confirmación,
          el primer mensaje dictado abre una carga nueva y saca la vista congelada. -->
-    <section class="tarjeta panel-captura">
+    <section class="tarjeta panel-captura" [class.has-draft]="captureHasDraft()" [class.is-listening]="dictado.escuchando()">
       <div class="cabecera-captura">
-        <h2>Dictá tu entrenamiento</h2>
+        <h2>{{ dictado.escuchando() ? 'Te escucho…' : captureHasDraft() ? 'Revisá tu dictado' : 'Agregá un ejercicio' }}</h2>
         <p class="meta-captura">
-          Dictá hasta 1 minuto con repeticiones, pesos y notas de cada serie. Revisá el texto antes de enviar.
+          {{ captureHasDraft() ? 'Podés corregirlo antes de agregarlo.' : 'Dictá o escribí. Revisá antes de agregarlo.' }}
         </p>
       </div>
       <div class="captura">
@@ -93,10 +92,28 @@
         @if (captureCheckError(); as message) {
           <div class="banner banner-aviso capture-session-notice" role="alert"><p>{{ message }}</p><button type="button" class="btn" [disabled]="checkingCapture()" (click)="refreshCaptureAvailability()">Volver a comprobar</button></div>
         }
+        @if (dictado.soportado) {
+          <button
+            type="button"
+            class="btn btn-mic"
+            [class.btn-primario]="!captureHasDraft() && !dictado.escuchando()"
+            [class.escuchando]="dictado.escuchando()"
+            (click)="alternarDictado()"
+            [disabled]="captureUnavailable() || capturaEnCurso() || inlineLocked()"
+            [attr.aria-pressed]="dictado.escuchando()"
+            [attr.aria-label]="dictado.escuchando() ? 'Detener dictado por voz' : 'Dictar por voz'"
+            [title]="dictado.escuchando() ? 'Detener el dictado' : 'Dictar hasta 1 minuto'"
+          >
+            <svg class="icono icono-mic" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+              <path clip-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" fill-rule="evenodd"></path>
+            </svg>
+            <span>{{ dictado.escuchando() ? 'Detener · ' + dictado.remainingSeconds() + ' s' : captureHasDraft() ? 'Volver a dictar' : 'Dictar ejercicio' }}</span>
+          </button>
+        }
         <div class="captura-caja">
           <textarea
             #entradaCaptura
-            rows="3"
+            rows="2"
             class="entrada-captura"
             placeholder="Ej.: press de banca, 3 series de 10 con 20 kg"
             aria-label="Ejercicio a dictar"
@@ -108,34 +125,19 @@
           ></textarea>
           <span class="ayuda-enter" aria-hidden="true">Enter para enviar</span>
         </div>
-        <button type="button" class="clear-capture" (click)="clearCaptureDraft()"
+        <div class="capture-tools">
+          <button type="button" class="ejemplo-rapido" aria-haspopup="dialog"
+            [disabled]="capturaEnCurso() || dictado.escuchando()" (click)="commandExample.open()">
+            Ver ejemplo
+          </button>
+          <button type="button" class="clear-capture" (click)="clearCaptureDraft()"
           [disabled]="resumingCapture() || capturaEnCurso() || inlineLocked() || (!borradorCaptura().length && !dictado.escuchando())"
           title="Borrar el texto para volver a escribir o dictar">
           <svg class="icono icono-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 14 9-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8H9l-5-4a2 2 0 0 1 0-2Zm4-5 9 8M13 20h8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           Borrar texto
-        </button>
-        <div class="acciones-captura">
-          <button type="button" class="ejemplo-rapido" aria-haspopup="dialog"
-            [disabled]="capturaEnCurso() || dictado.escuchando()" (click)="commandExample.open()">
-            <span aria-hidden="true">💡</span> <span>Comando de ejemplo</span>
           </button>
-          @if (dictado.soportado) {
-            <button
-              type="button"
-              class="btn btn-mic"
-              [class.escuchando]="dictado.escuchando()"
-              (click)="alternarDictado()"
-              [disabled]="captureUnavailable() || capturaEnCurso() || inlineLocked()"
-              [attr.aria-pressed]="dictado.escuchando()"
-              [attr.aria-label]="dictado.escuchando() ? 'Detener dictado por voz' : 'Dictar por voz'"
-              [title]="dictado.escuchando() ? 'Detener el dictado' : 'Dictar por voz'"
-            >
-              <svg class="icono icono-mic" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                <path clip-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" fill-rule="evenodd"></path>
-              </svg>
-              <span>{{ dictado.escuchando() ? 'Detener · ' + dictado.remainingSeconds() + ' s' : 'Dictar' }}</span>
-            </button>
-          }
+        </div>
+        <div class="acciones-captura" [hidden]="!captureHasDraft() && !capturaEnCurso()">
           <button
             type="button"
             class="btn-enviar"
@@ -147,7 +149,7 @@
               <span class="capture-spinner" aria-hidden="true"></span>
               <span>Cargando…</span>
             } @else {
-              <span>Enviar</span>
+              <span>Agregar a la planilla</span>
               <svg class="icono" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M14 5l7 7m0 0l-7 7m7-7H3" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
               </svg>
@@ -260,60 +262,15 @@
         <section class="tarjeta panel-sesion">
           <div class="cabecera-sesion">
             <div>
-              <h2>Sesión #{{ viva.id }}</h2>
+              <h2>Tu planilla</h2>
+              <p class="plan-summary">{{ exerciseGroups().length }} {{ exerciseGroups().length === 1 ? 'ejercicio' : 'ejercicios' }} · {{ viva.filas.length }} {{ viva.filas.length === 1 ? 'serie' : 'series' }} <span class="session-reference">· Sesión #{{ viva.id }}</span></p>
               @if (cargandoActual(viva); as lote) {
                 <p class="meta-sesion">
                   Estás cargando: <span class="cargando-ejercicio">{{ lote }}</span>
                 </p>
               }
-              @if (viva.filas.length > 0) {
-                <app-training-progress [progress]="progresoSeries()" />
-              }
             </div>
           </div>
-
-          @if (cuadriculaEditable()) {
-            <div class="session-actions" role="group" aria-label="Acciones del entrenamiento">
-              <div class="session-primary-actions">
-                <button type="button" class="btn btn-primario" (click)="openTrainingEditor()"
-                  [disabled]="viva.filas.length === 0 || accionEnCurso() || capturaEnCurso()">Editar entrenamiento</button>
-                <button
-                  type="button"
-                  class="btn-enviar btn-agregar"
-                  (click)="abrirAlta()"
-                  [disabled]="altaAbierta() || filasPendientesDeDatos().length > 0 || inlineLocked()"
-                  [title]="filasPendientesDeDatos().length > 0 ? 'Completá las series del ejercicio actual antes de agregar filas' : null"
-                >
-                  <svg class="icono-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 4v16m8-8H4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
-                  </svg>
-                  <span>Agregar fila</span>
-                </button>
-              </div>
-              @if (viva.filas.length > 0) {
-                <div class="session-destructive-actions">
-                  @if (borrarTodasEnConfirmacion()) {
-                    <div class="confirmacion-borrado-total" role="group" aria-label="Confirmar eliminación masiva">
-                      <span>¿Eliminar todos los registros?</span>
-                      <button type="button" class="btn-enlace btn-eliminar" (click)="eliminarTodasLasFilas()" [disabled]="accionEnCurso()">
-                        Sí, eliminar todo
-                      </button>
-                      <button type="button" class="btn-enlace" (click)="cancelarBorradoTotal()">Cancelar</button>
-                    </div>
-                  } @else {
-                    <button
-                      type="button"
-                      class="btn-enlace btn-eliminar"
-                      (click)="pedirBorradoTotal()"
-                      [disabled]="accionEnCurso() || filaEditandoId() !== null || altaAbierta() || inlineLocked()"
-                    >
-                      Eliminar todos
-                    </button>
-                  }
-                </div>
-              }
-            </div>
-          }
 
           @if (avisoCompletitud(); as aviso) {
             <div class="banner banner-aviso" role="status">
@@ -506,6 +463,53 @@
               </details>
             }
             </fieldset>
+          }
+
+          @if (viva.filas.length > 0) {
+            <app-training-progress class="compact-progress" [progress]="progresoSeries()" />
+          }
+
+          @if (cuadriculaEditable()) {
+            <div class="session-actions" role="group" aria-label="Acciones del entrenamiento">
+              <div class="session-primary-actions">
+                <button type="button" class="btn" (click)="openTrainingEditor()"
+                  [disabled]="viva.filas.length === 0 || accionEnCurso() || capturaEnCurso()">Editar entrenamiento</button>
+                <button
+                  type="button"
+                  class="btn btn-agregar"
+                  (click)="abrirAlta()"
+                  [disabled]="altaAbierta() || filasPendientesDeDatos().length > 0 || inlineLocked()"
+                  [title]="filasPendientesDeDatos().length > 0 ? 'Completá las series del ejercicio actual antes de agregar filas' : null"
+                >
+                  <svg class="icono-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 4v16m8-8H4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+                  </svg>
+                  <span>Agregar fila</span>
+                </button>
+              </div>
+              @if (viva.filas.length > 0) {
+                <div class="session-destructive-actions">
+                  @if (borrarTodasEnConfirmacion()) {
+                    <div class="confirmacion-borrado-total" role="group" aria-label="Confirmar eliminación masiva">
+                      <span>¿Eliminar todos los registros?</span>
+                      <button type="button" class="btn-enlace btn-eliminar" (click)="eliminarTodasLasFilas()" [disabled]="accionEnCurso()">
+                        Sí, eliminar todo
+                      </button>
+                      <button type="button" class="btn-enlace" (click)="cancelarBorradoTotal()">Cancelar</button>
+                    </div>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn-enlace btn-eliminar"
+                      (click)="pedirBorradoTotal()"
+                      [disabled]="accionEnCurso() || filaEditandoId() !== null || altaAbierta() || inlineLocked()"
+                    >
+                      Eliminar todos
+                    </button>
+                  }
+                </div>
+              }
+            </div>
           }
 
           <!-- Alta manual de fila (panel del prototipo) -->

@@ -11,6 +11,7 @@ public sealed class CaptureLimitsOptions
     public int DailyRequestsPerStudent { get; set; } = 100;
     public int DailyRequestsGlobal { get; set; } = 500;
     public int MaxConcurrentRequests { get; set; } = 4;
+    public int MaxExercisesPerMessage { get; set; } = 5;
 }
 
 public sealed class CaptureUsage

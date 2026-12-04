@@ -67,6 +67,16 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   y conservar el dictado. La edición manual sigue permitiendo corregir o borrar.
   Los números del relato de un drop set no modifican las reps ni el peso de la
   serie. Un destino o máximo duplicado/contradictorio requiere aclaración.
+- **Técnicas como observaciones (ADR-0077):** superserie, super serie, superset,
+  biserie, triserie, serie gigante, drop set, serie descendente, descarga y rest
+  pause no requieren dictar «observaciones». El término y el detalle del
+  complemento van en ese campo; no cambian el ejercicio principal ni sus cifras.
+  Al empezar otra serie o ejercicio independiente termina el tramo de nota y se
+  registran sus datos normales. Sin selector, completar solo notas vacías de todas
+  las series del ejercicio; con selector, solo su destino. Conservar las existentes.
+  Varios ejercicios independientes en un dictado se validan y aplican juntos:
+  si uno falla o queda ambiguo, no guardar parcialmente y conservar el texto.
+  Cada bloque respeta las reglas de completitud, sesión, identidad y cuota.
 - **Regla para avanzar de ejercicio (ADR-0020)**: cada serie debe tener
   repeticiones y peso antes de iniciar el siguiente ejercicio. El peso puede ser
   una carga numérica en kg o «al cuerpo». Reps y peso se pueden completar en

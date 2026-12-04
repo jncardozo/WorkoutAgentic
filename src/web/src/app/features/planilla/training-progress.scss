@@ -57,6 +57,15 @@
 .complete .progress-track { border-color: var(--acento); }
 .progress-complete { display: flex; gap: 6px; margin: 10px 0 0; color: var(--ok-suave); font-size: 12px; }
 
+:host(.compact-progress) {
+  margin-top: 12px;
+  .progress-panel { padding: 0; border: 0; background: transparent; }
+  .progress-caption { margin-bottom: 6px; gap: 8px; font-size: 14px; }
+  .progress-caption strong { font-size: 16px; }
+  .progress-track { height: 6px; }
+  .progress-complete { margin-top: 6px; font-size: 13px; }
+}
+
 @keyframes progress-flow {
   to { background-position: 44px 0; }
 }

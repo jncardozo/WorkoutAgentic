@@ -32,7 +32,8 @@ internal sealed class CapturaTextoNlu(
             limpio,
             clasificacion,
             entidades.Exito ? entidades.Entidades : null,
-            ResolucionEjercicio: null);
+            ResolucionEjercicio: null,
+            FollowingExerciseText: entidades.FollowingExerciseText);
 
         logger.LogInformation(
             "Captura interpretada: texto='{Texto}' intent={Intento} (conf={Confianza}) " +

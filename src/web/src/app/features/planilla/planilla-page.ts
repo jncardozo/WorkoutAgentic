@@ -241,6 +241,8 @@ export class PlanillaPage {
   private temporizadorToast: ReturnType<typeof setTimeout> | null = null;
 
   readonly sesionViva = computed(() => this.sesion()?.sesion ?? null);
+  readonly studentFirstName = computed(() => this.sesion()?.alumno.nombre?.trim().split(/\s+/)[0] ?? '');
+  readonly captureHasDraft = computed(() => this.borradorCaptura().trim().length > 0);
   readonly filas = computed(() => this.sesionViva()?.filas ?? []);
   readonly exerciseGroups = computed(() => groupExerciseRows(
     this.filas(), row => this.etiquetaEjercicio(row), row => row.id,
@@ -1050,7 +1052,7 @@ export class PlanillaPage {
     const estado = this.sesionViva()?.estado ?? null;
     switch (estado) {
       case 'EnCurso':
-        return { clase: 'badge-violeta', texto: 'Capturando' };
+        return { clase: 'badge-violeta', texto: 'En curso' };
       case 'Lista':
         return { clase: 'badge-ok', texto: 'Lista para confirmar' };
       case 'EsperandoAclaracion':

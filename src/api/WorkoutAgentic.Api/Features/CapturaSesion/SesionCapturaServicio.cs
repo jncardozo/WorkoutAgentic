@@ -46,6 +46,8 @@ internal sealed partial class SesionCapturaServicio(
         DateTime ahora,
         CancellationToken cancellationToken)
     {
+        if (analisis.FollowingCaptures is { Count: > 0 })
+            return await ApplyCaptureSequenceAsync(alumnoId, analisis, ahora, cancellationToken);
         var alumno = await db.Alumnos.SingleOrDefaultAsync(a => a.Id == alumnoId, cancellationToken)
                      ?? throw new InvalidOperationException(
                          $"Alumno {alumnoId} inexistente: el borde valida 404 antes de aplicar.");
@@ -261,7 +263,8 @@ internal sealed partial class SesionCapturaServicio(
                 TextosBot.ConRecordatorioPendiente(respuestaDato.MensajeAlumno),
                 sesion.Id,
                 AclaracionCreada: false,
-                PreserveDraft: respuestaDato.PreserveDraft);
+                PreserveDraft: respuestaDato.PreserveDraft,
+                Accepted: respuestaDato.Accepted);
         }
 
         var resuelta = await IntentarResolverAsync(sesion, aclaracion, analisis, cancellationToken);
@@ -329,7 +332,8 @@ internal sealed partial class SesionCapturaServicio(
             return new(
                 TextosBot.EjercicioComoTexto(contexto.Crudo ?? "el ejercicio"),
                 sesion.Id,
-                AclaracionCreada: false);
+                AclaracionCreada: false,
+                Accepted: true);
         }
 
         var entidades = analisis.Entidades;
@@ -401,7 +405,8 @@ internal sealed partial class SesionCapturaServicio(
         return new(
             BatchMessage(nombre, filas),
             sesion.Id,
-            AclaracionCreada: false);
+            AclaracionCreada: false,
+            Accepted: true);
     }
 
     // Salida sin filas (contexto sin ids de registro): el flujo queda libre y
@@ -431,7 +436,7 @@ internal sealed partial class SesionCapturaServicio(
         {
             // Dictado fuera de la regla: guía única, sin filas y SIN apoyarse
             // en el ejercicio activo (decisión de dominio, ADR-0013).
-            return new(TextosBot.FueraDeRegla, sesion.Id, AclaracionCreada: false);
+            return new(TextosBot.FueraDeRegla, sesion.Id, AclaracionCreada: false, PreserveDraft: true);
         }
 
         var bloqueo = await ObtenerBloqueoPorSeriesIncompletasAsync(sesion.Id, cancellationToken);
@@ -513,7 +518,8 @@ internal sealed partial class SesionCapturaServicio(
         return new(
             BatchMessage(nombreEjercicio, filas),
             sesion.Id,
-            AclaracionCreada: false);
+            AclaracionCreada: false,
+            Accepted: true);
     }
 
     private async Task<string?> ObtenerBloqueoPorSeriesIncompletasAsync(

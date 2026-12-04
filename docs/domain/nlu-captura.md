@@ -39,10 +39,11 @@ propuesta por el LLM. Sin ejercicio o cantidad/ordinal para un alta: guía, sin 
 | serie | Ordinal puntual; null cuando hay cantidad_series |
 | repeticiones, peso, unidad | Datos comunes explícitos de un alta, o de una única actualización histórica |
 | comentarios | Tipo/propósito dicho: aproximación, entrada en calor, calentamiento, efectiva |
-| observaciones | Sensaciones o incidentes expresados, sin diagnóstico ni interpretación médica |
+| observaciones | Sensaciones, incidentes y técnicas/complementos expresados, sin diagnóstico ni interpretación médica |
 | ultima_serie | True solo para una observación posterior con referencia relativa a «última serie»; null en referencias numéricas, altas y demás casos. El backend consulta el ordinal máximo real (ADR-0076) |
 | es_rm | Declaración de 1RM: true marca, false quita explícitamente, null conserva; también en cada detalle de series (ADR-0055) |
 | series | Lista de detalles con serie, repeticiones, peso, unidad, comentarios, observaciones |
+| siguiente_ejercicio_texto | Sufijo literal desde el siguiente ejercicio independiente hasta el final; null si no existe. Se interpreta por separado, sin confundir un complemento de superserie con un ejercicio nuevo (ADR-0077) |
 | aclarar | Campo y pregunta abierta cuando el contenido es realmente ambiguo |
 | tiempo_segundos, descanso_segundos | Siempre null; no se capturan en el MVP |
 
@@ -77,6 +78,46 @@ Se conservan las notas previas sin concatenar ni desviar la nueva nota a otra
 serie. Cuando todos los destinos ya tienen nota, informar y conservar el borrador.
 En un alta nueva se mantiene la precedencia de notas particulares sobre comunes;
 la edición manual puede corregir/borrar una nota existente explícitamente.
+
+**Técnicas implícitas (ADR-0077):** superserie/super serie/superset, biserie,
+triserie, serie gigante, drop set/dropset/drop-set, serie descendente, descarga y
+rest pause/rest-pause inician una observación sin exigir la palabra «observaciones».
+Conservar el término y su continuación, incluyendo ejercicio complementario,
+repeticiones, pesos y pausas. Sus cifras no reemplazan los datos principales ni
+generan filas para el complemento. Aproximación, calentamiento y efectiva siguen
+en Comentarios. Una consulta sobre la técnica sigue siendo AYUDA.
+
+El tramo termina al comenzar otra serie o un ejercicio principal independiente;
+desde ese punto se vuelve a interpretar entrenamiento normal. Con ordinal para la
+técnica, solo esa serie; sin ordinal, las observaciones vacías de todas las series
+del ejercicio destino, conservando las anteriores (ADR-0076). Los datos atribuidos
+explícitamente al ejercicio principal pueden aparecer después del término de
+superserie; se separan del complemento sin perderlos. Si falta cantidad/ordinal
+necesario para un alta, se pregunta: decir una técnica no implica una serie.
+
+Cuando comienza otro ejercicio independiente, el proveedor devuelve únicamente
+los datos del primero y copia el sufijo original en `siguiente_ejercicio_texto`.
+La API comprueba que sea un sufijo literal más corto y lo interpreta por separado,
+con la misma exclusión de concurrencia. Hasta cinco ejercicios por mensaje por
+defecto (`CaptureLimits:MaxExercisesPerMessage`); cada interpretación consume su
+reserva de cuota habitual. Primero se interpretan todos, luego se aplican en una
+transacción: ante fallo, ambigüedad, bloqueo o límite, ningún ejercicio se aplica
+y se conserva el dictado. No mezclar comandos de ayuda/cierre con esta secuencia.
+
+Casos de aceptación:
+
+- «Extensiones de tríceps en polea una serie 12 repeticiones con 40 kg, drop set
+  8 repeticiones con 10 kg» → una fila 12/40, observación «Drop set 8 repeticiones
+  con 10 kg».
+- «Press de banca inclinado una serie, super serie con flexiones de brazo,
+  20 kilogramos de press de banca, 12 repeticiones con 20 flexiones de brazo» →
+  una fila de press inclinado 12/20 y «Super serie con 20 flexiones de brazo».
+- «Tercera serie 12 con 40 drop set 8 con 10, cuarta serie 10 con 50» → tercera
+  12/40 con nota, cuarta 10/50 sin esa nota; no copiar la cuarta dentro del relato.
+- «Press de banca una serie 12 con 40 drop set 8 con 10. Remo dos series 10 con
+  60» → press con su nota y dos filas de remo 10/60 sin esa nota.
+- «Rest pause de 15 segundos y 3 repeticiones» posterior → completar solo notas
+  vacías del último ejercicio, conservando repeticiones/pesos principales.
 
 Peso: kg por defecto; lb se convierte en backend ×0,45359237, redondeo a dos
  decimales away-from-zero; «al cuerpo» → PesoCorporal y peso null. Reps >=1,

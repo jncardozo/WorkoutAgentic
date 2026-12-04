@@ -15,10 +15,17 @@ internal sealed partial class SesionCapturaServicio
         @"\b(?:(?:\d+|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|sext[oa]|septim[oa]|octav[oa]|noven[oa]|decim[oa]|undecim[oa]|duodecim[oa]|\p{L}+esim[oa])\s+(?:y\s+(?:la\s+)?ultima\s+)?serie|serie\s+(?:numero\s+(?:\d+|\p{L}+)|\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinti\p{L}+|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|\p{L}+cientos|mil))\b",
         RegexOptions.Compiled);
 
+    private static Match FirstObservationMarker(string text)
+    {
+        var explicitMarker = ObservationMarker.Match(text);
+        var technique = TrainingTechniques.First(text);
+        return !explicitMarker.Success || technique.Success && technique.Index < explicitMarker.Index ? technique : explicitMarker;
+    }
+
     private static bool HasObservationNamePrefix(string source)
     {
         var text = ParseadorAclaraciones.Normalizar(source);
-        var marker = ObservationMarker.Match(text);
+        var marker = FirstObservationMarker(text);
         return marker.Success && marker.Index > 0 && text[..marker.Index].Any(char.IsLetter)
             && !TrainingDataMarker.IsMatch(text[..marker.Index]);
     }
@@ -27,11 +34,11 @@ internal sealed partial class SesionCapturaServicio
     {
         var entities = analysis.Entidades!;
         var text = ParseadorAclaraciones.Normalizar(analysis.TextoProcesado);
-        var marker = ObservationMarker.Match(text);
+        var marker = FirstObservationMarker(text);
         // Solo nombre opcional + «observaciones»: los números posteriores son
         // relato/selector, no valores para crear o actualizar series.
         var standalone = marker.Success && !TrainingDataMarker.IsMatch(text[..marker.Index]);
-        if (standalone && string.IsNullOrWhiteSpace(text[(marker.Index + marker.Length)..]))
+        if (standalone && !TrainingTechniques.Contains(marker.Value) && string.IsNullOrWhiteSpace(text[(marker.Index + marker.Length)..]))
             return "¿Qué observación querés guardar? No cambié las filas.";
         if (HasObservationNamePrefix(analysis.TextoProcesado)
             && string.IsNullOrWhiteSpace(entities.EjercicioTexto) && string.IsNullOrWhiteSpace(entities.EjercicioNormalizado))
@@ -100,7 +107,7 @@ internal sealed partial class SesionCapturaServicio
         };
         if (empty.Count > 0 && preserved > 0)
             message += $" Conservé las observaciones existentes de {preserved} {(preserved == 1 ? "serie" : "series")}.";
-        return new(message, session.Id, false, PreserveDraft: empty.Count == 0);
+        return new(message, session.Id, false, PreserveDraft: empty.Count == 0, Accepted: true);
     }
 
     private static CapturaRespuesta AmbiguousObservationOrdinal(int sessionId, string name, int ordinal) =>

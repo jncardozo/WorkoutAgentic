@@ -176,6 +176,40 @@ function escribir(fixture: ComponentFixture<PlanillaPage>, selector: string, val
 }
 
 describe('PlanillaPage', () => {
+  it('conserva el campo y el foco al pasar de escribir a revisar, sin enviar automáticamente', async () => {
+    const dictado = {
+      soportado: true, escuchando: signal(false), remainingSeconds: signal(60),
+      parcial: signal(''), fallo: signal(null), escuchar: vi.fn(), detener: vi.fn(), cancelar: vi.fn(),
+    };
+    const stub = stubPlanilla(respuesta(sesion()));
+    const fixture = await montar(stub, dictado);
+    const root = fixture.nativeElement as HTMLElement;
+    const input = root.querySelector<HTMLTextAreaElement>('.entrada-captura')!;
+    const submit = root.querySelector<HTMLElement>('.acciones-captura')!;
+    document.body.appendChild(root);
+    try {
+      expect(submit.hidden).toBe(true);
+      expect(boton(fixture, 'Dictar ejercicio').disabled).toBe(false);
+      input.focus();
+      escribir(fixture, '.entrada-captura', 'Press de banca 3 series de 10 con 20 kg');
+      await fixture.whenStable();
+      expect(root.querySelector('.entrada-captura')).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(submit.hidden).toBe(false);
+      expect(texto(fixture)).toContain('Revisá tu dictado');
+      expect(boton(fixture, 'Volver a dictar').disabled).toBe(false);
+      expect(stub.capturarTexto).not.toHaveBeenCalled();
+      boton(fixture, 'Borrar texto').click();
+      await fixture.whenStable();
+      expect(root.querySelector('.entrada-captura')).toBe(input);
+      expect(input.value).toBe('');
+      expect(submit.hidden).toBe(true);
+      expect(stub.capturarTexto).not.toHaveBeenCalled();
+    } finally {
+      root.remove();
+    }
+  });
+
   it('muestra prono y supino en bloques separados con numeración propia', async () => {
     const supinated = 'Jalón al pecho con agarre supino';
     const pronated = 'Jalón al pecho con agarre prono';
@@ -209,7 +243,7 @@ describe('PlanillaPage', () => {
     modal.dispatchEvent(escape);
     expect(escape.defaultPrevented).toBe(true);
     expect(page.pauseDialogOpen()).toBe(true);
-    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('textarea').readOnly).toBe(true);
     page.alternarDictado(); page.enviarCaptura();
     expect(listen).not.toHaveBeenCalled();
@@ -227,7 +261,7 @@ describe('PlanillaPage', () => {
     expect(page.borradorCaptura()).toBe('Prensa 3 series de 8 con 50 kg');
     expect(page.sesionViva()?.aclaracion?.campo).toBe('ejercicio');
     expect(page.ultimoMensajeBot()).toContain('pendiente');
-    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(false);
   });
 
   it('la pausa se detecta sin enviar nada y detiene el dictado conservando texto', async () => {
@@ -280,10 +314,10 @@ describe('PlanillaPage', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     pending.error(new HttpErrorResponse({ status: 0 })); await fixture.whenStable();
     expect(texto(fixture)).toContain('No pudimos comprobar la sesión');
-    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(true);
     boton(fixture, 'Volver a comprobar').click(); await fixture.whenStable();
     expect(page.captureCheckError()).toBeNull();
-    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(false);
   });
 
   it('un fallo al retomar conserva la sesión pausada, el texto y la opción de reintentar', async () => {
@@ -337,9 +371,9 @@ describe('PlanillaPage', () => {
     expect(page.borradorCaptura()).toBe(dictated);
     expect(page.sesion()).toBe(previous);
     expect(page.capturaEnCurso()).toBe(false);
-    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(false);
     stub.capturarTexto.mockReturnValueOnce(of(RESPUESTA_CAPTURA));
-    boton(fixture, 'Enviar').click();
+    boton(fixture, 'Agregar a la planilla').click();
     expect(stub.capturarTexto).toHaveBeenLastCalledWith(1, dictated);
   });
 
@@ -350,7 +384,7 @@ describe('PlanillaPage', () => {
     page.refreshCaptureAvailability(); await fixture.whenStable();
     expect(page.capturePaused()).toBe(false);
     expect(page.pauseDialogOpen()).toBe(true);
-    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(true);
     boton(fixture, 'Retomar sesión').click(); await fixture.whenStable();
     expect(page.pauseDialogOpen()).toBe(false);
     expect(stub.capturarTexto).toHaveBeenCalledExactlyOnceWith(1, 'seguir');
@@ -641,7 +675,7 @@ describe('PlanillaPage', () => {
     dialog.close = vi.fn(() => dialog.removeAttribute('open'));
 
     expect(host.querySelectorAll('.ejemplo-rapido')).toHaveLength(1);
-    boton(fixture, 'Comando de ejemplo').click();
+    boton(fixture, 'Ver ejemplo').click();
     expect(show).toHaveBeenCalledOnce();
     expect(dialog.open).toBe(true);
     expect(dialog.textContent).toContain('Sillón de cuádriceps, 4 series');
@@ -733,7 +767,7 @@ describe('PlanillaPage', () => {
     const stub = stubPlanilla(respuesta(null), { capturarTexto: vi.fn(() => pending) });
     const fixture = await montar(stub);
     escribir(fixture, 'textarea.entrada-captura', 'Press de banca 4 series');
-    boton(fixture, 'Enviar').click();
+    boton(fixture, 'Agregar a la planilla').click();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -749,7 +783,7 @@ describe('PlanillaPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.capture-spinner')).toBeNull();
-    expect(boton(fixture, 'Enviar').disabled).toBe(false);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(false);
     if (outcome === 'error') expect(fixture.componentInstance.borradorCaptura()).toBe('Press de banca 4 series');
     else expect(fixture.nativeElement.querySelector('table.cuadricula')).not.toBeNull();
   });
@@ -875,7 +909,7 @@ describe('PlanillaPage', () => {
     const fixture = await montar(stub, dictado);
     fixture.componentInstance.borradorCaptura.set('Press de banca 4 series');
     fixture.detectChanges();
-    expect(boton(fixture, 'Enviar').disabled).toBe(true);
+    expect(boton(fixture, 'Agregar a la planilla').disabled).toBe(true);
     fixture.componentInstance.enviarCaptura();
     expect(stub.capturarTexto).not.toHaveBeenCalled();
     expect(texto(fixture)).toContain('32 s');
@@ -897,7 +931,7 @@ describe('PlanillaPage', () => {
     const fixture = await montar(stub);
 
     escribir(fixture, 'textarea.entrada-captura', 'prensa 8 con 45');
-    boton(fixture, 'Enviar').click();
+    boton(fixture, 'Agregar a la planilla').click();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -911,7 +945,7 @@ describe('PlanillaPage', () => {
     const stub = stubPlanilla(respuesta(null));
     const fixture = await montar(stub);
 
-    boton(fixture, 'Enviar').click();
+    boton(fixture, 'Agregar a la planilla').click();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -1206,7 +1240,7 @@ describe('PlanillaPage', () => {
     ) as HTMLTextAreaElement;
     expect(textarea.value).toBe('prensa 10 con 40');
 
-    boton(fixture, 'Enviar').click();
+    boton(fixture, 'Agregar a la planilla').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(stub.capturarTexto).toHaveBeenCalledWith(1, 'prensa 10 con 40');

@@ -60,7 +60,8 @@ public sealed record SeriesDetail(
 public sealed record EntidadesExtraidas(
     bool Exito,
     EntidadesNlu? Entidades,
-    string? ErrorTitulo)
+    string? ErrorTitulo,
+    string? FollowingExerciseText = null)
 {
     public static EntidadesExtraidas Ok(EntidadesNlu entidades) => new(true, entidades, null);
 
@@ -72,4 +73,6 @@ public sealed record AnalisisCaptura(
     string TextoProcesado,
     ClasificacionIntent Clasificacion,
     EntidadesNlu? Entidades,
-    ResultadoResolucionEjercicio? ResolucionEjercicio);
+    ResultadoResolucionEjercicio? ResolucionEjercicio,
+    string? FollowingExerciseText = null,
+    IReadOnlyList<AnalisisCaptura>? FollowingCaptures = null);

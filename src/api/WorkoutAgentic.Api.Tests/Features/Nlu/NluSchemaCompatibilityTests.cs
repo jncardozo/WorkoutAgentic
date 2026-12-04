@@ -21,6 +21,8 @@ public sealed class NluSchemaCompatibilityTests
         var detail = root["series"]!["items"]!["properties"]!;
         Assert.Equal("boolean", root["ultima_serie"]!["type"]!.GetValue<string>());
         Assert.True(root["ultima_serie"]!["nullable"]!.GetValue<bool>());
+        Assert.Equal("string", root["siguiente_ejercicio_texto"]!["type"]!.GetValue<string>());
+        Assert.True(root["siguiente_ejercicio_texto"]!["nullable"]!.GetValue<bool>());
         foreach (var name in new[] { "repeticiones", "peso", "unidad", "comentarios", "observaciones", "es_rm" })
         {
             Assert.True(root[name]!["nullable"]!.GetValue<bool>());

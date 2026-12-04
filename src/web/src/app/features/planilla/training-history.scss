@@ -23,6 +23,18 @@ svg { width: 20px; height: 20px; flex-shrink: 0; }
 .history-trigger > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-trigger:hover, .history-trigger[aria-expanded='true'] { border-color: var(--acento); background: #342012; }
 .history-count { display: grid; place-items: center; flex-shrink: 0; min-width: 24px; min-height: 24px; padding: 0 5px; border-radius: 7px; background: #ff6a0026; color: var(--ok-texto); font-size: 12px; font-variant-numeric: tabular-nums; }
+:host(.history-compact) .history-trigger {
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 4px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+}
+:host(.history-compact) .history-trigger:hover,
+:host(.history-compact) .history-trigger[aria-expanded='true'] { color: var(--texto-fuerte); }
 dialog {
   width: min(560px, calc(100% - 48px));
   max-width: none;

@@ -24,7 +24,8 @@ internal sealed record AnalisisNluJson(
     [property: JsonPropertyName("observaciones")] string? Observations,
     [property: JsonPropertyName("series")] List<SeriesDetailJson>? Series,
     [property: JsonPropertyName("es_rm")] bool? IsOneRepMax = null,
-    [property: JsonPropertyName("ultima_serie")] bool? TargetsLastSeries = null);
+    [property: JsonPropertyName("ultima_serie")] bool? TargetsLastSeries = null,
+    [property: JsonPropertyName("siguiente_ejercicio_texto")] string? FollowingExerciseText = null);
 
 internal sealed record SeriesDetailJson(
     [property: JsonPropertyName("serie")] int Serie,
@@ -40,7 +41,7 @@ internal sealed record AclararNluJson(
     [property: JsonPropertyName("pregunta")] string? Pregunta);
 
 // Adaptador único de las etapas 2 y 3 sobre UNA llamada al LLM con
-// response JSON Schema (ADR-0002 S2): una salida JSON auditable por mensaje.
+// response JSON Schema (ADR-0002 S2): una salida auditable por bloque de ejercicio.
 // ClasificarAsync y ExtraerAsync sobre el MISMO texto comparten la llamada vía
 // memo (la clase va scoped: un objeto por mensaje, sin estado cruzado).
 internal sealed class GeminiNlu(
@@ -73,6 +74,45 @@ internal sealed class GeminiNlu(
         Las particularidades de cada serie prevalecen sobre valores comunes.
         No propagues un peso particular a otras series. Un valor no dicho queda null.
         '3x12 con 60' con ejercicio → cantidad_series=3, repeticiones=12, peso=60.
+
+        TÉCNICAS COMO OBSERVACIONES, SIN PEDIR LA PALABRA 'observaciones':
+        superserie/super serie/superset, biserie, triserie, serie gigante,
+        drop set/dropset/drop-set, serie descendente, descarga y rest pause/rest-pause.
+        El término y su continuación (ejercicio complementario, reps, pesos, pausas)
+        van en OBSERVACIONES, no en el nombre principal ni en comentarios.
+        Nunca uses sus cifras para reemplazar los valores de la serie principal,
+        ni crees filas para el ejercicio complementario. Aproximación, calentamiento
+        y efectiva siguen en comentarios. No inventes series simplemente por decir
+        superserie, ni inventes cantidad=1 si falta: preguntá cuántas o qué serie.
+        Sin ordinal para la técnica, observaciones raíz aplica al ejercicio completo;
+        con ordinal ya indicado, va solo en el detalle de esa serie.
+        Los selectores ('tercera serie', 'última serie') identifican el destino,
+        no se copian dentro del relato de la observación.
+        Una técnica sola después de la carga es CARGA_SERIE, sin cantidades numéricas
+        fuera de observaciones; sin destino explícito, el backend usa el último ejercicio.
+        Una consulta ('¿qué es un drop set?') sigue siendo AYUDA, sin guardar notas.
+        Conservá negaciones ('no hice drop set') y todas las cifras del relato.
+        Superserie: los datos atribuidos EXPLÍCITAMENTE al ejercicio principal siguen
+        siendo sus datos aunque aparezcan después del término. Ejemplo 'Press de banca
+        inclinado una serie, super serie con flexiones de brazo, 20 kilogramos de press
+        de banca, 12 repeticiones con 20 flexiones de brazo' → principal Press de banca
+        inclinado, cantidad_series=1, repeticiones=12, peso=20, observaciones=
+        'Super serie con 20 flexiones de brazo'. No crear otro ejercicio Flexiones.
+        'Extensiones de tríceps en polea una serie 12 repeticiones con 40 kg,
+        drop set 8 repeticiones con 10 kg' → cantidad=1, reps=12, peso=40,
+        observaciones='Drop set 8 repeticiones con 10 kg'. No invertir las cifras.
+        El tramo técnico TERMINA al empezar datos de OTRA SERIE u OTRO EJERCICIO
+        principal. Una mención del ejercicio complementario de la superserie NO es
+        otro ejercicio principal. 'Tercera serie 12 con 40 drop set 8 con 10,
+        cuarta serie 10 con 50' → serie 3 reps=12 peso=40 observaciones='Drop set 8
+        con 10'; serie 4 reps=10 peso=50 observaciones=null. No tragar la cuarta serie.
+        Si comienza OTRO EJERCICIO PRINCIPAL independiente, interpretá aquí solo el
+        primero. En siguiente_ejercicio_texto copiá EXACTAMENTE el SUFIJO original
+        desde el nombre del nuevo ejercicio hasta el final (sin corregir ni reformular
+        palabras/cifras). Se interpretará por separado. No incluirlo en observaciones
+        del primero. Si no hay siguiente ejercicio principal, esa clave es null.
+        Si no se puede distinguir un complemento de otro ejercicio, preguntá por
+        alcance en aclarar, sin decidir ni perder el texto.
 
         ACTUALIZACIÓN: datos o notas de una o varias series identificadas por ordinal
         → CARGA_SERIE, cantidad_series=null, series=[detalles por ordinal].
@@ -203,7 +243,8 @@ internal sealed class GeminiNlu(
     {
         var analisis = await AnalizarAsync(texto, cancellationToken);
         return analisis.Exito
-            ? EntidadesExtraidas.Ok(ADtoEntidades(analisis.Datos!))
+            ? EntidadesExtraidas.Ok(ADtoEntidades(analisis.Datos!)) with
+                { FollowingExerciseText = TrimVacio(analisis.Datos!.FollowingExerciseText) }
             : EntidadesExtraidas.Fallo(analisis.ErrorTitulo ?? "Fallo del LLM");
     }
 

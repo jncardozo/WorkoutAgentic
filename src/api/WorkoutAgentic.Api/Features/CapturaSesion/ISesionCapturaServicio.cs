@@ -25,4 +25,5 @@ internal sealed record CapturaRespuesta(
     string MensajeAlumno,
     int SesionId,
     bool AclaracionCreada,
-    bool PreserveDraft = false);
+    bool PreserveDraft = false,
+    bool Accepted = false);

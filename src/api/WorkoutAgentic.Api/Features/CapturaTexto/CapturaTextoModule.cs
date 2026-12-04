@@ -76,27 +76,46 @@ internal static class CapturaTextoModule
         // «seguir» es un comando explícito de sesión: no necesita interpretar
         // entidades, esperar al proveedor ni consumir presupuesto de IA.
         var resume = ParseadorAclaraciones.EsSeguir(texto);
-        if (!resume && !await quota.TryReserveAsync(alumnoId, cancellationToken))
+        var captures = new List<AnalisisCaptura>();
+        var pendingText = texto;
+        while (!resume)
         {
-            http.Response.Headers.RetryAfter = Math.Max(1, (int)(DateTime.UtcNow.Date.AddDays(1) - DateTime.UtcNow).TotalSeconds).ToString();
-            return Results.Problem(statusCode: 429, title: "Se alcanzó el límite diario de interpretación. Tu entrenamiento está conservado; podés seguir revisándolo y editarlo manualmente.",
-                extensions: new Dictionary<string, object?> { ["code"] = "capture_quota_exceeded" });
+            if (!await quota.TryReserveAsync(alumnoId, cancellationToken))
+            {
+                http.Response.Headers.RetryAfter = Math.Max(1, (int)(DateTime.UtcNow.Date.AddDays(1) - DateTime.UtcNow).TotalSeconds).ToString();
+                return Results.Problem(statusCode: 429, title: "Se alcanzó el límite diario de interpretación. Tu entrenamiento está conservado; podés seguir revisándolo y editarlo manualmente.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "capture_quota_exceeded" });
+            }
+            var result = await mensajesNlu.AnalizarTextoAsync(pendingText, cancellationToken);
+            if (result is null || !result.Clasificacion.Exito
+                || (result.Clasificacion.Intento is IntentoCaptura.CargaEjercicio or IntentoCaptura.CargaSerie
+                    && result.Entidades is null))
+            {
+                // No aplicar el primer ejercicio si falla la interpretación del siguiente.
+                return Results.Problem(statusCode: 503, title: "No pudimos interpretar la captura",
+                    detail: "No pudimos interpretar el texto en este momento. Tu dictado sigue en el cuadro; volvé a enviarlo en unos segundos.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "capture_analysis_unavailable" });
+            }
+            var following = result.FollowingExerciseText?.Trim();
+            if (string.IsNullOrEmpty(following))
+            {
+                captures.Add(result with { TextoProcesado = pendingText, FollowingExerciseText = null, FollowingCaptures = null });
+                break;
+            }
+            // La continuación debe ser un sufijo literal más corto: nunca interpretar
+            // una frase inventada por el proveedor ni entrar en un ciclo sin progreso.
+            var start = pendingText.LastIndexOf(following, StringComparison.OrdinalIgnoreCase);
+            if (start <= 0 || start + following.Length != pendingText.Length
+                || captures.Count + 1 >= Math.Max(1, limits.Value.MaxExercisesPerMessage))
+                return Results.Problem(statusCode: 400, title: "Separá el dictado en mensajes más cortos",
+                    detail: "No pude separar con seguridad todos los ejercicios. Tu texto sigue conservado y no cambié las filas.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "capture_sequence_ambiguous" });
+            captures.Add(result with { TextoProcesado = pendingText[..start].Trim(), FollowingExerciseText = null, FollowingCaptures = null });
+            pendingText = following;
         }
         var analisis = resume
             ? new AnalisisCaptura(texto, ClasificacionIntent.Ok(IntentoCaptura.Invalido, null), null, null)
-            : await mensajesNlu.AnalizarTextoAsync(texto, cancellationToken);
-        if (analisis is null || !analisis.Clasificacion.Exito
-            || (analisis.Clasificacion.Intento is IntentoCaptura.CargaEjercicio or IntentoCaptura.CargaSerie
-                && analisis.Entidades is null))
-        {
-            // Una etapa del análisis falló (sin dato inventado): estado 503,
-            // reintentable — nada se aplicó a la sesión.
-            return Results.Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "No pudimos interpretar la captura",
-                detail: "No pudimos interpretar el texto en este momento. Tu dictado sigue en el cuadro; volvé a enviarlo en unos segundos.",
-                extensions: new Dictionary<string, object?> { ["code"] = "capture_analysis_unavailable" });
-        }
+            : captures[0] with { FollowingCaptures = captures.Count > 1 ? captures.Skip(1).ToList() : null };
 
         var respuesta = await servicio.AplicarTextoAsync(alumnoId, analisis, DateTime.UtcNow, cancellationToken);
 
