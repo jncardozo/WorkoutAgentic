@@ -23,13 +23,16 @@ export class RoutinesApi {
   get(id: number) { return this.http.get<RoutineView>(`${this.url}/${id}`); }
   upload(file: File) {
     const form = new FormData(); form.append('file', file);
-    return this.http.post<RoutineView>(`${this.url}/archivo`, form);
+    return this.http.post<RoutineView>(`${this.url}/archivo`, form, { observe: 'events', reportProgress: true });
   }
   drive(url: string) { return this.http.post<RoutineView>(`${this.url}/drive`, { url }); }
   confirm(id: number, name: string, exerciseIds: string[]) {
     return this.http.post<RoutineView>(`${this.url}/${id}/confirmar`, { name, exerciseIds });
   }
   discard(id: number) { return this.http.delete<void>(`${this.url}/${id}/borrador`); }
+  enableExercises(id: number, exerciseIds: string[]) {
+    return this.http.put<RoutineView>(`${this.url}/${id}/ejercicios`, { exerciseIds });
+  }
   originalUrl(id: number) { return `${this.url}/${id}/original`; }
   weeks(id: number) { return this.http.get<string[]>(`${this.url}/${id}/semanas`); }
   notes(id: number, week: string) { return this.http.get<RoutineNote[]>(`${this.url}/${id}/semanas/${week}`); }

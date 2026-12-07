@@ -1,19 +1,28 @@
 :host { display: block; min-width: 0; }
-.grid-hint { color: var(--texto-2); font-size: 14px; }
-.grid-scroll { max-width: 100%; overflow: auto; max-height: 70dvh; border: 1px solid var(--borde); border-radius: 14px; background: #fff; }
+.grid-hint { color: var(--texto-2); font-size: 14px; line-height: 1.5; }
+.grid-scroll { max-width: 100%; overflow: auto; max-height: 72dvh; border: 1px solid var(--borde); border-radius: 14px; background: #fff; }
 .grid-scroll:focus-visible { outline: 2px solid var(--acento); }
 .original-grid { display: grid; position: relative; width: max-content; align-items: stretch; color: #222; }
-.source-cell { min-width: 0; padding: 7px; border: 1px solid #d5d5d5; white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center; }
-.source-cell span { width: 100%; }
-.source-cell.exercise-selected { outline: 3px solid #f56a00; outline-offset: -3px; }
-.select-cell { display: block; width: 100%; height: 100%; min-height: 44px; padding: 5px; color: inherit; background: transparent; font: inherit; text-align: inherit; white-space: pre-wrap; border: none; cursor: pointer; }
-.select-cell:focus-visible { outline: 3px solid #f56a00; }
-.selection-mark { display: inline !important; padding: 2px 5px; margin-right: 5px; border-radius: 4px; color: #15100b; background: #ffd2a5; }
-.note-heading { grid-row: 1; align-self: start; position: sticky; top: 0; z-index: 2; padding: 6px 12px; color: #111; background: #ff9b4a; font-weight: 700; }
-.note-cell { padding: 8px; border: 1px solid #d5d5d5; background: #fff5e9; }
-.note-cell button { width: 100%; min-height: 48px; border: 1px solid #b57737; border-radius: 8px; padding: 10px; background: #fff; color: #302114; text-align: left; cursor: pointer; }
-.note-cell button:focus-visible { outline: 3px solid #f56a00; }
-.note-cell strong { display: block; font-size: 12px; margin-bottom: 5px; }
-.note-cell button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
-.preview-note { display: block; padding: 8px; font-size: 13px; }
-@media (max-width: 600px) { .grid-scroll { max-height: 62dvh; } }
+.source-cell { min-width: 0; padding: 8px; border: 1px solid #d5d5d5; white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center; }
+.exercise-line { display: grid; grid-template-columns: minmax(160px, 1fr) 172px; align-items: center; gap: 12px; }
+.dictate-observation { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px; border: 1px solid #b95b16; border-radius: 8px; background: #ffedde; color: #532606; font: 600 14px/1.3 Arial, sans-serif; cursor: pointer; }
+.dictate-observation svg { width: 18px; height: 18px; flex-shrink: 0; }
+.dictate-observation:disabled { cursor: default; opacity: .65; }
+.is-dictating { box-shadow: inset 0 0 0 3px #ff6a00; }
+.is-dictating .dictate-observation { background: #ff6a00; color: #160900; }
+.note-heading { grid-row: 1; position: sticky; top: 0; z-index: 2; padding: 8px 12px; color: #17100a; background: #ff9b4a; font: 700 16px Arial, sans-serif; }
+.note-cell { padding: 8px; border: 1px solid #d5d5d5; background: #fffaf4; }
+.empty-note { background: #f4f4f4; padding: 0; }
+.record-label { display: block; margin-bottom: 6px; color: #3f2d1d; font: 600 12px/1.3 Arial, sans-serif; }
+.record-label span { display: block; color: #62574e; font-weight: 400; }
+.record-input { display: block; box-sizing: border-box; width: 100%; min-height: 64px; resize: vertical; border: 1px solid #a59a8c; border-radius: 6px; background: #fff; color: #222; padding: 9px; font: 16px/1.45 Arial, sans-serif; }
+.record-input:disabled { opacity: 1; color: #62574e; background: #f9f7f3; }
+.record-input[readonly]:not(:disabled) { background: #fff7eb; }
+.record-status, .live-partial { margin: 6px 0; color: #5c3b16; font: 13px/1.4 Arial, sans-serif; }
+.record-error { margin: 6px 0; color: #9e2517; font: 14px/1.4 Arial, sans-serif; }
+.record-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.record-actions button, .stored-version button { min-height: 44px; padding: 8px; border: 1px solid #c3ac94; border-radius: 6px; color: #472500; background: #fff1de; font: 600 13px Arial, sans-serif; cursor: pointer; }
+.record-actions button:disabled { opacity: .5; cursor: default; }
+.stored-version { padding: 8px; border: 1px solid #a59a8c; color: #222; background: #fff; font-size: 14px; }
+.stored-version p { white-space: pre-wrap; overflow-wrap: anywhere; }
+button:focus-visible, textarea:focus-visible { outline: 3px solid #f56a00; outline-offset: 2px; }

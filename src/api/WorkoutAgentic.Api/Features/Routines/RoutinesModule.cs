@@ -51,6 +51,7 @@ internal static class RoutinesModule
             return Results.NoContent();
         });
         group.MapPost("/{routineId:int}/confirmar", Confirm);
+        group.MapPut("/{routineId:int}/ejercicios", EnableExercises);
         group.MapGet("/{routineId:int}/semanas", async (int alumnoId, int routineId, CapturasDbContext db, CancellationToken ct) =>
         {
             if (!await db.ImportedRoutines.AnyAsync(r => r.Id == routineId && r.StudentId == alumnoId && r.Confirmed, ct)) return Missing();
@@ -154,7 +155,7 @@ internal static class RoutinesModule
         var cells = RoutineFormat.Read(routine).Sheets.SelectMany(s => s.Cells).ToDictionary(c => c.Id);
         if (ids is not { Count: > 0 and <= 1000 } || ids.Distinct().Count() != ids.Count
             || ids.Any(id => string.IsNullOrWhiteSpace(id) || !cells.TryGetValue(id, out var cell) || string.IsNullOrWhiteSpace(cell.Text)))
-            return Problem("Seleccioná las celdas que contienen los nombres de los ejercicios. Cada celda elegida tendrá su propio registro.", 400);
+            return Problem("Revisá la columna de ejercicios para preparar las celdas de registro.", 400);
         var json = JsonSerializer.Serialize(ids, RoutineFormat.Json);
         var changed = await db.ImportedRoutines.Where(r => r.Id == routineId && r.StudentId == alumnoId && !r.Confirmed)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.Name, name).SetProperty(r => r.ExerciseIdsJson, json).SetProperty(r => r.Confirmed, true), ct);
@@ -165,6 +166,29 @@ internal static class RoutinesModule
 
     private static bool ValidWeek(string week) => DateOnly.TryParseExact(week, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
         && date.DayOfWeek == DayOfWeek.Monday;
+
+    private static async Task<IResult> EnableExercises(int alumnoId, int routineId, EnableRoutineExercisesRequest request,
+        CapturasDbContext db, CancellationToken ct)
+    {
+        var routine = await Find(db, alumnoId, routineId, ct);
+        if (routine is null || !routine.Confirmed) return Missing();
+        var cells = RoutineFormat.Read(routine).Sheets.SelectMany(s => s.Cells).ToDictionary(c => c.Id);
+        if (request.ExerciseIds is not { Count: > 0 and <= 1000 } || request.ExerciseIds.Any(id =>
+            string.IsNullOrWhiteSpace(id) || !cells.TryGetValue(id, out var cell) || string.IsNullOrWhiteSpace(cell.Text)))
+            return Problem("No pudimos identificar las filas de ejercicio. Revisá la columna de ejercicios.", 400);
+        var ids = RoutineFormat.Exercises(routine).Concat(request.ExerciseIds).Distinct().ToList();
+        if (ids.Count > 1000) return Problem("La rutina supera el límite de 1000 ejercicios.", 400);
+        var previous = routine.ExerciseIdsJson;
+        var updated = JsonSerializer.Serialize(ids, RoutineFormat.Json);
+        if (updated != previous)
+        {
+            var changed = await db.ImportedRoutines.Where(r => r.Id == routineId && r.StudentId == alumnoId && r.ExerciseIdsJson == previous)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.ExerciseIdsJson, updated), ct);
+            if (changed == 0) return Problem("La rutina cambió en otra pestaña. Actualizá para habilitar los registros.", 409);
+            routine.ExerciseIdsJson = updated;
+        }
+        return Results.Ok(RoutineFormat.View(routine));
+    }
 
     private static async Task<IResult> Notes(int alumnoId, int routineId, string week, CapturasDbContext db, CancellationToken ct)
     {

@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpEventType, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { AuthApi } from '../../core/auth-api';
@@ -29,8 +29,6 @@ describe('Rutinas importadas', () => {
     ] });
     TestBed.inject(AuthApi).account.set({ studentId: 7, name: 'Alumno', email: 'test@example.test', agreementAccepted: true });
     http = TestBed.inject(HttpTestingController);
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } });
-    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } });
     fixture = TestBed.createComponent(RoutinesPage); page = fixture.componentInstance;
     fixture.detectChanges();
   });
@@ -49,27 +47,33 @@ describe('Rutinas importadas', () => {
   it('conserva combinaciones de celdas y distingue ejercicios con el mismo nombre', async () => {
     await load();
     expect(fixture.nativeElement.querySelector('.source-cell').style.gridRow).toBe('2 / span 3');
-    expect(fixture.nativeElement.querySelectorAll('.note-cell button').length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('.source-cell .dictate-observation').length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('.record-input').length).toBe(2);
+    const source = fixture.nativeElement.querySelectorAll('.exercise-cell')[1] as HTMLElement;
+    const record = fixture.nativeElement.querySelector('#record-press-again').closest('.note-cell') as HTMLElement;
+    expect(source.style.gridRow).toBe(record.style.gridRow);
+    expect(record.style.gridColumn).toBe('3');
+    expect(fixture.nativeElement.querySelector('.selection-mark')).toBeNull();
     page.openById('press-again');
     expect(page.editing()?.id).toBe('press-again');
     expect(page.draft()).toBe('');
   });
 
-  it('exige marcar ejercicios antes de confirmar y conserva la selección al fallar', async () => {
+  it('permite aclarar la columna cuando no hay encabezado y la conserva al fallar', async () => {
     await load(false);
     expect(page.selectedIds()).toEqual([]);
-    page.toggleExercise('press');
+    page.chooseExerciseColumn('sheet', '1');
     const confirm = page.confirmImport();
     const request = http.expectOne('/api/rutinas/7/1/confirmar');
-    expect(request.request.body.exerciseIds).toEqual(['press']);
+    expect(request.request.body.exerciseIds).toEqual(['press', 'press-again']);
     request.flush({ title: 'Error de red' }, { status: 503, statusText: 'Unavailable' });
     await confirm;
-    expect(page.selectedIds()).toEqual(['press']);
+    expect(page.selectedIds()).toEqual(['press', 'press-again']);
     expect(page.routine()?.confirmed).toBe(false);
   });
 
   it('permite navegar a la rutina después de confirmar sin bloquearse por el guardado', async () => {
-    await load(false); page.toggleExercise('press');
+    await load(false); page.chooseExerciseColumn('sheet', '1');
     const navigation = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(async () => {
       expect(await page.canLeave()).toBe(true); return true;
     });
@@ -120,14 +124,44 @@ describe('Rutinas importadas', () => {
 
   it('consulta semanas independientes y no habilita edición si falla su carga', async () => {
     await load();
-    const change = page.changeWeek('2026-12-09');
+    const change = page.changeWeek('2027-01-06');
     await Promise.resolve();
-    http.expectOne('/api/rutinas/7/1/semanas/2026-12-07').flush({ title: 'No disponible' }, { status: 503, statusText: 'Unavailable' });
+    http.expectOne('/api/rutinas/7/1/semanas/2027-01-04').flush({ title: 'No disponible' }, { status: 503, statusText: 'Unavailable' });
     http.expectOne('/api/rutinas/7/1/semanas').flush([]);
     await change;
-    expect(page.week()).toBe('2026-12-07');
+    expect(page.week()).toBe('2027-01-04');
     expect(page.notesReady()).toBe(false);
     page.openById('press'); expect(page.editing()).toBeNull();
+  });
+
+  it('exige guardar explícitamente el dictado antes de cambiar semana o salir', async () => {
+    await load(); page.openById('press');
+    vi.spyOn(page.voice, 'escuchar').mockImplementation(callback => callback('Me dolió el hombro derecho'));
+    page.toggleVoice();
+    expect(await page.canLeave()).toBe(false);
+    const week = page.week();
+    await page.changeWeek('2027-01-06');
+    expect(page.week()).toBe(week);
+    http.expectNone(request => request.method === 'PUT');
+  });
+
+  it('habilita filas omitidas de rutinas existentes sin reemplazar las notas guardadas', async () => {
+    const data = routine(); data.exerciseIds = ['press'];
+    const sheet = data.layout.sheets[0];
+    sheet.cells[1].row = 1; sheet.cells[2].row = 2;
+    sheet.cells.push({ ...sheet.cells[1], id: 'heading', row: 0, text: 'Ejercicio' });
+    http.expectOne('/api/rutinas/7/1').flush(data); await Promise.resolve();
+    const enabling = http.expectOne('/api/rutinas/7/1/ejercicios');
+    expect(enabling.request.body).toEqual({ exerciseIds: ['press', 'press-again'] });
+    enabling.flush({ ...data, exerciseIds: ['press', 'press-again'] }); await Promise.resolve();
+    http.expectOne(`/api/rutinas/7/1/semanas/${page.week()}`).flush([
+      { exerciseId: 'press', weekStart: page.week(), text: 'Mi nota anterior', revision: 'r1', updatedUtc: '2026-12-06T12:00:00Z' },
+    ]);
+    http.expectOne('/api/rutinas/7/1/semanas').flush([]);
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(page.selectedIds()).toEqual(['press', 'press-again']);
+    expect((fixture.nativeElement.querySelector('#record-press') as HTMLTextAreaElement).value).toBe('Mi nota anterior');
+    expect((fixture.nativeElement.querySelector('#record-press-again') as HTMLTextAreaElement).value).toBe('');
   });
 
   it('ante conflicto muestra ambas versiones y no sobrescribe automáticamente', async () => {
@@ -157,6 +191,69 @@ describe('Rutinas importadas', () => {
     expect(page.baseline()).toBe('Primer texto');
     expect(page.dirty()).toBe(true);
     fixture.destroy();
+  });
+
+  it('muestra el porcentaje real de subida y mantiene la lectura activa hasta recibir la grilla', async () => {
+    await load(false);
+    page.routine.set(null);
+    page.selectedFile = new File(['fixture'], 'rutina.pdf', { type: 'application/pdf' });
+    const importing = page.importRoutine('file');
+    const request = http.expectOne('/api/rutinas/7/archivo');
+    expect(request.request.reportProgress).toBe(true);
+    request.event({ type: HttpEventType.UploadProgress, loaded: 25, total: 100 });
+    fixture.detectChanges();
+    expect(page.uploadPercent()).toBe(25);
+    expect(fixture.nativeElement.querySelector('[role=progressbar]').getAttribute('aria-valuenow')).toBe('25');
+    request.event({ type: HttpEventType.UploadProgress, loaded: 100, total: 100 });
+    fixture.detectChanges();
+    expect(page.importStage()).toBe('reading');
+    expect(page.busy()).toBe(true);
+    expect(fixture.nativeElement.querySelector('[role=progressbar]').getAttribute('aria-valuenow')).toBeNull();
+    request.flush(routine(false)); await importing; fixture.detectChanges();
+    expect(page.importStage()).toBe('ready');
+    expect(fixture.nativeElement.querySelector('[role=progressbar]').getAttribute('aria-valuenow')).toBe('100');
+  });
+
+  it('conserva el archivo y muestra el fallo sin anunciar 100% cuando falla la importación', async () => {
+    await load(false); page.routine.set(null);
+    const file = new File(['fixture'], 'rutina.pdf'); page.selectedFile = file;
+    const importing = page.importRoutine('file');
+    http.expectOne('/api/rutinas/7/archivo').flush({ title: 'No pudimos leer el PDF' }, { status: 503, statusText: 'Unavailable' });
+    await importing; fixture.detectChanges();
+    expect(page.importStage()).toBe('failed'); expect(page.selectedFile).toBe(file);
+    expect(page.busy()).toBe(false); expect(page.routine()).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role=progressbar]').getAttribute('aria-valuenow')).toBeNull();
+  });
+
+  it('no permite redirigir un dictado pendiente a otro ejercicio con el mismo nombre', async () => {
+    await load();
+    const first = page.routine()!.layout.sheets[0].cells.find(c => c.id === 'press')!;
+    const second = page.routine()!.layout.sheets[0].cells.find(c => c.id === 'press-again')!;
+    Object.defineProperty(page.voice, 'soportado', { value: true });
+    vi.spyOn(page.voice, 'escuchar').mockImplementation(callback => callback('Me dolió el hombro derecho en esta sesión'));
+    page.dictateExercise(first);
+    fixture.detectChanges();
+    expect(page.editing()?.id).toBe('press');
+    expect((fixture.nativeElement.querySelector('#record-press') as HTMLTextAreaElement).value).toContain('hombro derecho');
+    page.dictateExercise(second);
+    expect(page.editing()?.id).toBe('press');
+    expect(page.draft()).toContain('hombro derecho');
+    http.expectNone(request => request.method === 'PUT');
+  });
+
+  it('prepara las celdas automáticamente al importar una tabla con encabezado de ejercicio', async () => {
+    await load(false); page.routine.set(null); page.driveUrl = 'https://docs.google.com/spreadsheets/d/12345678901/edit';
+    const importing = page.importRoutine('drive');
+    const data = routine(false);
+    const sheet = data.layout.sheets[0];
+    sheet.rowHeights.push(28);
+    sheet.cells[1].row = 1; sheet.cells[2].row = 2;
+    sheet.cells.push({ ...sheet.cells[1], id: 'exercise-heading', row: 0, text: 'Ejercicio' });
+    http.expectOne('/api/rutinas/7/drive').flush(data); await importing; fixture.detectChanges();
+    expect(page.selectedIds()).toEqual(['press', 'press-again']);
+    expect(fixture.nativeElement.querySelectorAll('.dictate-observation').length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('.record-input').length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('.select-cell').length).toBe(0);
   });
 });
 

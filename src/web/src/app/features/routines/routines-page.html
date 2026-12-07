@@ -5,7 +5,33 @@
 </header>
 
 @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
-@if (busy()) { <p role="status" aria-live="polite">{{ routine() ? 'Guardando…' : 'Cargando… Si estás importando un PDF, la lectura puede tardar unos minutos.' }}</p> }
+@if (importStage(); as stage) {
+  <section class="import-progress routine-panel" [class.import-ready]="stage === 'ready'" [class.import-failed]="stage === 'failed'" aria-labelledby="import-progress-title" [attr.aria-busy]="stage !== 'ready' && stage !== 'failed'">
+    <div class="progress-heading">
+      <h2 id="import-progress-title">{{ importLabel() }}</h2>
+      @if (stage === 'uploading' && uploadPercent() !== null) { <strong>{{ uploadPercent() }}%</strong> }
+      @else if (stage === 'ready') { <strong>100%</strong> }
+      @else if (stage !== 'failed') { <span class="processing-spinner" aria-hidden="true"></span> }
+    </div>
+    <p class="import-file-name">{{ importName() }}</p>
+    <div class="progress-track" role="progressbar" [attr.aria-label]="importLabel()" aria-valuemin="0" aria-valuemax="100"
+      [attr.aria-valuenow]="stage === 'ready' ? 100 : stage === 'uploading' ? uploadPercent() : null"
+      [attr.aria-valuetext]="stage === 'reading' ? 'Lectura de la rutina en curso.' : importLabel()">
+      <span [class.indeterminate]="stage !== 'ready' && stage !== 'failed' && (stage !== 'uploading' || uploadPercent() === null)"
+        [style.width.%]="stage === 'ready' ? 100 : stage === 'uploading' && uploadPercent() !== null ? uploadPercent() : null"></span>
+    </div>
+    <p class="progress-description" role="status" aria-live="polite">
+      @switch (stage) {
+        @case ('uploading') { Transfiriendo tu archivo a Workout Agentic… }
+        @case ('reading') { {{ uploadPercent() === 100 ? 'Archivo subido. ' : '' }}Estamos leyendo los ejercicios y la distribución. {{ importSeconds() }} s transcurridos. }
+        @case ('preparing') { Organizando las filas y sus celdas de observaciones… }
+        @case ('ready') { Importación completa. Revisá la planilla y elegí «Usar esta rutina» para comenzar. }
+        @case ('failed') { Tu selección se conserva. Podés volver a intentar la importación. }
+      }
+    </p>
+    <ol class="import-steps" aria-label="Etapas de importación"><li [class.done]="stage !== 'uploading' && stage !== 'failed'">Archivo</li><li [class.current]="stage === 'reading'">Lectura</li><li [class.current]="stage === 'preparing'">Grilla</li><li [class.done]="stage === 'ready'">Lista</li></ol>
+  </section>
+} @else if (busy()) { <p class="routine-loading" role="status"><span class="processing-spinner" aria-hidden="true"></span> Cargando tus rutinas…</p> }
 
 @if (routine(); as current) {
   <div class="routine-toolbar">
@@ -16,34 +42,43 @@
 
   @if (!current.confirmed) {
     <section class="routine-panel review" aria-labelledby="review-title">
-      <h2 id="review-title">Elegí dónde querés registrar tu entrenamiento</h2>
-      <p>Compará la grilla con el original. Tocá cada celda que contiene el <strong>nombre de un ejercicio</strong>, en todas las pestañas. Las celdas marcadas tendrán «Mi registro». Volvé a tocar para desmarcar.</p>
+      <h2 id="review-title">Revisá tu planilla</h2>
+      <p>Los ejercicios ya tienen su celda «Mi registro» y el botón de dictado al lado del nombre. Compará la rutina con el original y elegí «Usar esta rutina» para empezar.</p>
       <label>Nombre de la rutina <input type="text" maxlength="120" [(ngModel)]="name" [disabled]="busy()" /></label>
-      <p role="status">{{ selectedIds().length }} ejercicios seleccionados</p>
-      <button class="primary" type="button" (click)="confirmImport()" [disabled]="busy() || !selectedIds().length || !name.trim()">Confirmar importación</button>
+      <p role="status">{{ selectedIds().length }} ejercicios con registro</p>
+      @if (!selectedIds().length) { <p class="notice" role="status">Necesitamos ubicar la columna que contiene los nombres de los ejercicios. Elegila abajo para preparar las celdas de registro.</p> }
+      <details class="column-assistance" [open]="!selectedIds().length">
+        <summary>¿Falta algún ejercicio? Revisar columnas</summary>
+        @for (tab of current.layout.sheets; track tab.id) {
+          @if (columnOptions(tab).length) {
+            <label>{{ tab.name }} · Columna de ejercicios
+              <select #exerciseColumn (change)="chooseExerciseColumn(tab.id, exerciseColumn.value)" [disabled]="busy()">
+                <option value="">Conservar identificación actual</option>
+                @for (option of columnOptions(tab); track option.column) { <option [value]="option.column">{{ option.label }}</option> }
+              </select>
+            </label>
+          }
+        }
+      </details>
+      <button class="primary" type="button" (click)="confirmImport()" [disabled]="busy() || !selectedIds().length || !name.trim()">Usar esta rutina</button>
     </section>
   } @else {
     <section class="routine-panel week-panel" aria-labelledby="week-title">
-      <h2 id="week-title">Mi registro semanal</h2>
+      <h2 id="week-title">Semana de registro</h2>
       <div class="week-controls">
         <button type="button" aria-label="Semana anterior" (click)="moveWeek(-1)" [disabled]="notesLoading()">←</button>
         <label>Semana del lunes <input type="date" [ngModel]="week()" (ngModelChange)="changeWeek($event)" [disabled]="notesLoading()" /></label>
         <button type="button" aria-label="Semana siguiente" (click)="moveWeek(1)" [disabled]="notesLoading()">→</button>
       </div>
-      <label>Consultar otra semana
-        <select [ngModel]="week()" (ngModelChange)="changeWeek($event)" [disabled]="notesLoading()">
-          @for (savedWeek of weekOptions(); track savedWeek) { <option [value]="savedWeek">Semana del {{ savedWeek | date:'dd/MM/yyyy':'UTC' }}</option> }
-        </select>
-      </label>
-      <p class="muted">Cada semana conserva sus propios comentarios. Elegí cualquier fecha: la ubicamos en su semana de lunes a domingo.</p>
-      <label>Registrar un ejercicio
-        <select #quickExercise (change)="openById(quickExercise.value); quickExercise.value = ''" [disabled]="!notesReady() || notesLoading()">
-          <option value="">Elegí el ejercicio para escribir o dictar</option>
-          @for (exercise of exercises(); track exercise.cell.id) { <option [value]="exercise.cell.id">{{ exercise.sheet }} · {{ exercise.cell.text }}</option> }
-        </select>
-      </label>
-      @if (notesLoading()) { <p role="status">Cargando los registros de esta semana…</p> }
-      @else if (!notesReady()) { <button type="button" (click)="loadNotes()">Reintentar carga de registros</button> }
+      @if (savedWeeks().length > 1) {
+        <label>Consultar una semana guardada
+          <select [ngModel]="week()" (ngModelChange)="changeWeek($event)" [disabled]="notesLoading()">
+            @for (savedWeek of weekOptions(); track savedWeek) { <option [value]="savedWeek">Semana del {{ savedWeek | date:'dd/MM/yyyy':'UTC' }}</option> }
+          </select>
+        </label>
+      }
+      @if (notesLoading()) { <p role="status">Cargando las observaciones de esta semana…</p> }
+      @else if (!notesReady()) { <button type="button" (click)="loadRoutine(current.id)">Reintentar carga de registros</button> }
     </section>
   }
 
@@ -53,16 +88,21 @@
   </details>
 
   @if (!current.confirmed) {
-    <div class="notice">La importación está en revisión. Revisá también los avisos de fidelidad antes de confirmar.</div>
+    <div class="notice">Los botones de dictado se habilitan al elegir «Usar esta rutina». Revisá también los avisos de fidelidad.</div>
   }
   <nav class="sheet-tabs" aria-label="Pestañas de la rutina">
     @for (tab of current.layout.sheets; track tab.id) {
-      <button type="button" [class.active]="activeSheet() === tab.id" [attr.aria-pressed]="activeSheet() === tab.id" (click)="activeSheet.set(tab.id)">{{ tab.name }}</button>
+      <button type="button" [class.active]="activeSheet() === tab.id" [attr.aria-pressed]="activeSheet() === tab.id" (click)="changeSheet(tab.id)">{{ tab.name }}</button>
     }
   </nav>
   @if (sheet(); as active) {
+    @if (current.confirmed && !voice.soportado) { <p class="notice">Este navegador no ofrece dictado por voz. Podés escribir directamente en las celdas «Mi registro».</p> }
     <app-routine-grid [sheet]="active" [preview]="!current.confirmed" [exerciseIds]="selectedIds()" [notes]="notes()"
-      [locked]="busy() || (current.confirmed && !notesReady())" (exerciseSelected)="toggleExercise($event)" (editRequested)="openEditor($event)" />
+      [locked]="busy() || (current.confirmed && !notesReady())" [activeId]="editing()?.id ?? null" [draft]="draft()" [dirty]="dirty()"
+      [saving]="saving()" [listening]="voice.escuchando()" [voiceSupported]="voice.soportado" [reviewPending]="reviewingVoice()"
+      [partial]="voice.parcial()" [status]="noteState()" [error]="noteError() || voice.fallo() || ''" [conflictText]="conflict()?.text ?? null"
+      (editRequested)="openEditor($event)" (dictationRequested)="dictateExercise($event)" (textChanged)="editCell($event)"
+      (saveRequested)="saveNote()" (closeRequested)="closeEditor()" (storedVersionRequested)="useStoredVersion()" (overwriteRequested)="overwriteStoredVersion()" />
   }
 } @else if (!busy() || !routines().length) {
   <section class="routine-panel import-panel" aria-labelledby="import-title">
@@ -103,34 +143,3 @@
     }
   </section>
 }
-
-<dialog #noteEditor class="note-editor" aria-labelledby="note-title" (cancel)="$event.preventDefault(); closeEditor()">
-  @if (editing(); as exercise) {
-    <h2 id="note-title">Mi registro</h2>
-    <p class="exercise-name">{{ exercise.text }}</p>
-    <p class="muted">Semana del {{ week() | date:'dd/MM/yyyy':'UTC' }}</p>
-    <label for="exercise-note">Tu entrenamiento y observaciones</label>
-    <textarea id="exercise-note" rows="8" maxlength="12000" placeholder="Pesos, series, RIR, back off, sensaciones… Como te resulte útil."
-      [value]="draft()" (input)="updateDraft($any($event.target).value)" [readOnly]="voice.escuchando()"></textarea>
-    <p class="muted">{{ draft().length }} / 12000 · Se guarda el texto tal como lo revisás.</p>
-    @if (voice.soportado) {
-      <button type="button" [class.primary]="voice.escuchando()" [disabled]="saving() || !!conflict()"
-        [attr.aria-pressed]="voice.escuchando()" (click)="toggleVoice()">{{ voice.escuchando() ? 'Detener dictado · ' + voice.remainingSeconds() + ' s' : 'Dictar mi registro' }}</button>
-    } @else { <p class="muted">El navegador no ofrece dictado. Podés escribir o usar el micrófono del teclado.</p> }
-    @if (voice.parcial()) { <p role="status">{{ voice.parcial() }}</p> }
-    @if (voice.fallo()) { <p role="alert">{{ voice.fallo() }}</p> }
-    @if (noteError()) { <p class="notice error" role="alert">{{ noteError() }}</p> }
-    @if (conflict(); as stored) {
-      <section class="notice" aria-label="Versión guardada en otro dispositivo">
-        <h3>Versión guardada</h3><pre>{{ stored.text }}</pre>
-        <button type="button" (click)="useStoredVersion()">Usar versión guardada</button>
-        <button type="button" (click)="overwriteStoredVersion()" [disabled]="saving()">Reemplazar con mi borrador</button>
-      </section>
-    }
-    <p role="status" aria-live="polite">{{ saving() ? 'Guardando…' : reviewingVoice() ? 'Revisá el dictado y pulsá Guardar registro.' : saved() ? 'Registro guardado' : dirty() ? 'Cambios pendientes' : 'Sin cambios pendientes' }}</p>
-    <div class="editor-actions">
-      <button type="button" (click)="saveNote()" [disabled]="saving() || voice.escuchando() || !dirty() || !!conflict()">Guardar registro</button>
-      <button type="button" class="primary" (click)="closeEditor()" [disabled]="saving() || voice.escuchando() || !!conflict()">Guardar y cerrar</button>
-    </div>
-  }
-</dialog>

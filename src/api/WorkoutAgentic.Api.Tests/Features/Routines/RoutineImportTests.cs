@@ -82,6 +82,28 @@ public sealed class RoutineImportTests : IDisposable
     }
 
     [Fact]
+    public async Task Exercises_EnableMissingRows_PreservesPreviousNotesAndRejectsInvalidCells()
+    {
+        var (client, student) = await Login();
+        using (client)
+        {
+            var routine = await Upload(client, student);
+            var url = $"/api/rutinas/{student}/{routine.Id}";
+            (await client.PostAsJsonAsync(url + "/confirmar", new ConfirmRoutineRequest("Rutina", ["exercise-a"]))).EnsureSuccessStatusCode();
+            (await client.PutAsJsonAsync(url + "/semanas/2026-12-07/exercise-a", new SaveRoutineNoteRequest("Me dolió el hombro derecho", null))).EnsureSuccessStatusCode();
+            var enabled = await client.PutAsJsonAsync(url + "/ejercicios", new EnableRoutineExercisesRequest(["exercise-b"]));
+            enabled.EnsureSuccessStatusCode();
+            var updated = (await enabled.Content.ReadFromJsonAsync<RoutineView>())!;
+            Assert.Equal(new[] { "exercise-a", "exercise-b" }, updated.ExerciseIds);
+            Assert.Equal("Me dolió el hombro derecho", Assert.Single((await client.GetFromJsonAsync<List<RoutineNoteView>>(url + "/semanas/2026-12-07"))!).Text);
+            (await client.PutAsJsonAsync(url + "/semanas/2026-12-07/exercise-b", new SaveRoutineNoteRequest("Otra sesión, sin dolor", null))).EnsureSuccessStatusCode();
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url + "/ejercicios", new EnableRoutineExercisesRequest(["missing"]))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/rutinas/{student + 1}/{routine.Id}/ejercicios", new EnableRoutineExercisesRequest(["exercise-b"]))).StatusCode);
+            Assert.Equal("Press inclinado", updated.Layout.Sheets[0].Cells.Single(c => c.Id == "exercise-b").Text);
+        }
+    }
+
+    [Fact]
     public async Task Notes_RepeatedExerciseNamesAndDifferentWeeks_StayIndependentAndRejectStaleUpdates()
     {
         var (client, student) = await Login();

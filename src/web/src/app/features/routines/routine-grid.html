@@ -1,26 +1,47 @@
-<p class="grid-hint">Deslizá la grilla para ver todas las columnas. «Mi registro» está a la derecha.</p>
+<p class="grid-hint">Dictá desde el botón junto al ejercicio. Tu observación queda en «Mi registro», al final de esa fila.</p>
 <div class="grid-scroll" tabindex="0" role="region" [attr.aria-label]="'Planilla ' + sheet().name">
   <div class="original-grid" [style.grid-template-columns]="columns()" [style.grid-template-rows]="rows()">
     @for (cell of sheet().cells; track cell.id) {
-      <div class="source-cell" [class.exercise-selected]="selected().has(cell.id)" [style]="cellStyle(cell)">
-        @if (preview() && cell.text.trim()) {
-          <button type="button" class="select-cell" [disabled]="locked()" [attr.aria-pressed]="selected().has(cell.id)"
-            [attr.aria-label]="'Marcar como ejercicio: ' + cell.text" (click)="exerciseSelected.emit(cell.id)">
-            <span class="selection-mark" aria-hidden="true">{{ selected().has(cell.id) ? '✓' : '＋' }}</span>{{ cell.text }}
-          </button>
+      <div class="source-cell" [class.exercise-cell]="selected().has(cell.id)" [class.is-dictating]="activeId() === cell.id && listening()" [style]="cellStyle(cell)">
+        @if (selected().has(cell.id)) {
+          <div class="exercise-line">
+            <span>{{ cell.text }}</span>
+            <button type="button" class="dictate-observation" [disabled]="preview() || locked() || !voiceSupported() || saving() || otherPending(cell)"
+              [attr.aria-label]="(activeId() === cell.id && listening() ? 'Detener dictado para ' : 'Dictar observación para ') + cell.text + ' · ' + context(cell)"
+              [attr.aria-pressed]="activeId() === cell.id && listening()" (click)="dictationRequested.emit(cell)"
+              [title]="preview() ? 'Elegí Usar esta rutina para empezar a dictar' : !voiceSupported() ? 'Este navegador no ofrece dictado; podés escribir en Mi registro' : 'Dictar observación para este ejercicio'">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
+              {{ activeId() === cell.id && listening() ? 'Detener dictado' : 'Dictar observación' }}
+            </button>
+          </div>
         } @else { <span>{{ cell.text }}</span> }
       </div>
     }
     <div class="note-heading" [style.grid-column]="sheet().columnWidths.length + 1">Mi registro</div>
     @for (row of rowExercises(); track row.row) {
-      <div class="note-cell" [style.grid-row]="row.row + 2" [style.grid-column]="sheet().columnWidths.length + 1">
+      <div class="note-cell" [class.empty-note]="!row.cells.length" [style.grid-row]="(row.row + 2) + ' / span ' + row.span" [style.grid-column]="sheet().columnWidths.length + 1">
         @for (cell of row.cells; track cell.id) {
-          @if (preview()) { <span class="preview-note">Registro para {{ cell.text }}</span> }
-          @else {
-            <button type="button" [disabled]="locked()" (click)="editRequested.emit(cell)" [attr.aria-label]="'Mi registro de ' + cell.text">
-              <strong>{{ cell.text }}</strong>
-              <span>{{ noteMap().get(cell.id) || '＋ Escribí o dictá tu registro' }}</span>
-            </button>
+          <label class="record-label" [for]="'record-' + cell.id">{{ cell.text }} <span>{{ context(cell) }}</span></label>
+          <textarea class="record-input" [id]="'record-' + cell.id" [attr.data-exercise-id]="cell.id" rows="2" maxlength="12000"
+            [value]="value(cell)" [readOnly]="readOnly(cell)" [disabled]="preview() || locked()"
+            [placeholder]="preview() ? 'Tu observación irá en esta celda' : 'Escribí o usá Dictar observación junto al ejercicio'"
+            [attr.aria-label]="'Mi registro de ' + cell.text + ' · ' + context(cell)"
+            (focus)="editRequested.emit(cell)" (input)="inputText(cell, $event)"></textarea>
+          @if (activeId() === cell.id) {
+            @if (partial()) { <p class="live-partial" role="status">{{ partial() }}</p> }
+            <p class="record-status" role="status" aria-live="polite">{{ status() }}</p>
+            @if (error()) { <p class="record-error" role="alert">{{ error() }}</p> }
+            @if (conflictText() !== null) {
+              <div class="stored-version"><strong>Versión guardada</strong><p>{{ conflictText() }}</p>
+                <button type="button" (click)="storedVersionRequested.emit()">Usar versión guardada</button>
+                <button type="button" [disabled]="saving()" (click)="overwriteRequested.emit()">Reemplazar con mi borrador</button>
+              </div>
+            }
+            <div class="record-actions">
+              @if (listening()) { <button type="button" (click)="dictationRequested.emit(cell)">Detener dictado</button> }
+              <button type="button" (click)="saveRequested.emit()" [disabled]="saving() || listening() || !dirty() || conflictText() !== null">Guardar observación</button>
+              <button type="button" (click)="closeRequested.emit()" [disabled]="saving() || listening() || conflictText() !== null">Listo</button>
+            </div>
           }
         }
       </div>

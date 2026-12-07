@@ -1,13 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpEventType, HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { filter, firstValueFrom, map, tap } from 'rxjs';
 import { AuthApi } from '../../core/auth-api';
 import { RoutineCell, RoutineNote, RoutinesApi, RoutineSummary, RoutineView } from '../../core/routines-api';
 import { DictadoVoz } from '../planilla/dictado-voz';
 import { RoutineGrid } from './routine-grid';
+import { columnOptions, detectExerciseIds, exerciseIdsInColumn } from './routine-exercises';
 
 export function mondayOf(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -35,7 +36,7 @@ export class RoutinesPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly editor = viewChild<ElementRef<HTMLDialogElement>>('noteEditor');
+  private readonly grid = viewChild(RoutineGrid);
   readonly routines = signal<RoutineSummary[]>([]);
   readonly routine = signal<RoutineView | null>(null);
   readonly busy = signal(false);
@@ -55,11 +56,19 @@ export class RoutinesPage {
   readonly saving = signal(false);
   readonly reviewingVoice = signal(false);
   readonly saved = signal(false);
+  readonly importStage = signal<'uploading' | 'reading' | 'preparing' | 'ready' | 'failed' | null>(null);
+  readonly uploadPercent = signal<number | null>(null);
+  readonly importSeconds = signal(0);
+  readonly importName = signal('');
+  readonly importLabel = computed(() => ({ uploading: 'Subiendo archivo', reading: 'Leyendo la rutina', preparing: 'Preparando las celdas', ready: 'Rutina lista para revisar', failed: 'La importación no se completó' })[this.importStage() ?? 'uploading']);
+  readonly noteState = computed(() => this.voice.escuchando() ? `Escuchando · ${this.voice.remainingSeconds()} s` : this.saving() ? 'Guardando…'
+    : this.reviewingVoice() ? 'Revisá el dictado y guardá tu observación.' : this.saved() ? 'Observación guardada' : this.dirty() ? 'Cambios pendientes' : '');
   readonly conflict = signal<RoutineNote | null>(null);
   readonly dirty = computed(() => this.draft() !== this.baseline());
   readonly sheet = computed(() => this.routine()?.layout.sheets.find(s => s.id === this.activeSheet()) ?? null);
   readonly exercises = computed(() => this.routine()?.layout.sheets.flatMap(s => s.cells.filter(c => this.selectedIds().includes(c.id)).map(c => ({ cell: c, sheet: s.name }))) ?? []);
   readonly weekOptions = computed(() => [...new Set([this.week(), currentTrainingWeek(), ...this.savedWeeks()])].sort().reverse());
+  readonly columnOptions = columnOptions;
   name = '';
   driveUrl = '';
   selectedFile: File | null = null;
@@ -67,10 +76,11 @@ export class RoutinesPage {
   private savingTask: Promise<boolean> | null = null;
   private alive = true;
   private noteRequest = 0;
+  private importTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
-      this.alive = false; this.voice.cancelar(); this.clearTimer();
+      this.alive = false; this.voice.cancelar(); this.clearTimer(); this.stopImportTimer();
     });
     const id = Number(this.route.snapshot.paramMap.get('routineId'));
     if (id) void this.loadRoutine(id); else void this.loadList();
@@ -94,15 +104,32 @@ export class RoutinesPage {
       const routine = await firstValueFrom(this.api.get(id));
       if (!this.alive) return;
       this.installRoutine(routine);
-      if (routine.confirmed) await this.loadNotes();
+      if (routine.confirmed) {
+        const detected = this.detectedIds(routine);
+        if (detected.some(id => !routine.exerciseIds.includes(id))) {
+          const updated = await firstValueFrom(this.api.enableExercises(routine.id, detected));
+          if (!this.alive) return;
+          this.installRoutine(updated);
+        }
+        await this.loadNotes();
+      }
     } catch (e) { if (this.alive) this.error.set(this.message(e)); }
     finally { if (this.alive) this.busy.set(false); }
   }
 
   private installRoutine(routine: RoutineView): void {
     this.routine.set(routine); this.name = routine.name;
-    this.selectedIds.set(routine.exerciseIds);
+    this.selectedIds.set(routine.confirmed ? routine.exerciseIds : [...new Set([...routine.exerciseIds, ...this.detectedIds(routine)])]);
     this.activeSheet.set(routine.layout.sheets[0]?.id ?? '');
+  }
+
+  private detectedIds(routine: RoutineView): string[] { return routine.layout.sheets.flatMap(detectExerciseIds); }
+
+  chooseExerciseColumn(sheetId: string, value: string): void {
+    const sheet = this.routine()?.layout.sheets.find(s => s.id === sheetId);
+    if (!sheet || !value || this.routine()?.confirmed) return;
+    const ids = exerciseIdsInColumn(sheet, Number(value));
+    this.selectedIds.update(previous => [...previous.filter(id => !sheet.cells.some(c => c.id === id)), ...ids]);
   }
 
   chooseFile(event: Event): void {
@@ -117,16 +144,26 @@ export class RoutinesPage {
     }
     if (source === 'drive' && !this.driveUrl.trim()) { this.error.set('Pegá el enlace de Google Drive.'); return; }
     this.busy.set(true);
+    this.importName.set(source === 'file' ? this.selectedFile!.name : 'Enlace de Google Drive');
+    this.importStage.set(source === 'file' ? 'uploading' : 'reading'); this.uploadPercent.set(null); this.importSeconds.set(0);
+    this.stopImportTimer(); this.importTimer = setInterval(() => this.importSeconds.update(seconds => seconds + 1), 1000);
     try {
-      const operation = source === 'file' ? this.api.upload(this.selectedFile!) : this.api.drive(this.driveUrl.trim());
+      const operation = source === 'file' ? this.api.upload(this.selectedFile!).pipe(
+        tap(event => {
+          if (!this.alive) return;
+          if (event.type === HttpEventType.UploadProgress && event.total && event.total > 0) {
+            this.uploadPercent.set(Math.min(100, Math.floor(event.loaded * 100 / event.total)));
+            if (event.loaded >= event.total) this.importStage.set('reading');
+          }
+          if (event.type === HttpEventType.ResponseHeader) this.importStage.set('reading');
+        }),
+        filter((event): event is HttpResponse<RoutineView> => event.type === HttpEventType.Response),
+        map(event => { if (!event.body) throw new Error('Respuesta vacía'); return event.body; }),
+      ) : this.api.drive(this.driveUrl.trim());
       const routine = await firstValueFrom(operation);
-      if (this.alive) this.installRoutine(routine);
-    } catch (e) { if (this.alive) this.error.set(this.message(e)); }
-    finally { if (this.alive) this.busy.set(false); }
-  }
-
-  toggleExercise(id: string): void {
-    this.selectedIds.update(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
+      if (this.alive) { this.importStage.set('preparing'); this.installRoutine(routine); this.importStage.set('ready'); }
+    } catch (e) { if (this.alive) { this.error.set(this.message(e)); this.importStage.set('failed'); } }
+    finally { this.stopImportTimer(); if (this.alive) this.busy.set(false); }
   }
 
   async confirmImport(): Promise<void> {
@@ -137,6 +174,7 @@ export class RoutinesPage {
       const result = await firstValueFrom(this.api.confirm(routine.id, this.name, this.selectedIds()));
       if (!this.alive) return;
       this.installRoutine(result);
+      this.importStage.set(null);
       this.busy.set(false);
       await this.router.navigateByUrl(`/rutinas/${result.id}`, { replaceUrl: true });
     } catch (e) { if (this.alive) this.error.set(this.message(e)); }
@@ -149,7 +187,7 @@ export class RoutinesPage {
     this.busy.set(true); this.error.set('');
     try {
       await firstValueFrom(this.api.discard(routine.id));
-      if (this.alive) { this.routine.set(null); await this.loadList(); }
+      if (this.alive) { this.routine.set(null); this.importStage.set(null); await this.loadList(); }
     } catch (e) { if (this.alive) this.error.set(this.message(e)); }
     finally { if (this.alive) this.busy.set(false); }
   }
@@ -178,13 +216,22 @@ export class RoutinesPage {
     void this.changeWeek(date.toISOString().slice(0, 10));
   }
 
+  async changeSheet(id: string): Promise<void> {
+    if (id !== this.activeSheet() && await this.closeEditor()) this.activeSheet.set(id);
+  }
+
   openById(id: string): void {
     const cell = this.exercises().find(e => e.cell.id === id)?.cell;
     if (cell) this.openEditor(cell);
   }
 
-  openEditor(cell: RoutineCell): void {
-    if (!this.notesReady() || this.saving()) return;
+  openEditor(cell: RoutineCell): boolean {
+    if (!this.notesReady() || !this.selectedIds().includes(cell.id)) return false;
+    if (this.editing()?.id === cell.id) return true;
+    if (this.saving() || this.dirty() || this.reviewingVoice() || this.voice.escuchando()) {
+      this.noteError.set('Guardá la observación actual antes de pasar a otro ejercicio.');
+      this.grid()?.focusRecord(this.editing()!.id); return false;
+    }
     const note = this.notes().find(n => n.exerciseId === cell.id);
     this.editing.set(cell); this.baseline.set(note?.text ?? ''); this.revision.set(note?.revision ?? null);
     this.draft.set(note?.text ?? ''); this.noteError.set(''); this.conflict.set(null); this.saved.set(false); this.reviewingVoice.set(false);
@@ -195,7 +242,16 @@ export class RoutinesPage {
         this.noteError.set('Recuperamos un borrador pendiente. Revisalo antes de guardarlo.');
       }
     } catch { /* Draft recovery is optional. */ }
-    this.editor()?.nativeElement.showModal();
+    return true;
+  }
+
+  editCell(event: { cell: RoutineCell; text: string }): void {
+    if (this.openEditor(event.cell)) this.updateDraft(event.text);
+  }
+
+  dictateExercise(cell: RoutineCell): void {
+    if (!this.voice.soportado || !this.openEditor(cell)) return;
+    this.toggleVoice(); this.grid()?.focusRecord(cell.id, false);
   }
 
   updateDraft(value: string): void {
@@ -204,10 +260,12 @@ export class RoutinesPage {
   }
 
   toggleVoice(): void {
+    const cellId = this.editing()?.id, week = this.week();
+    if (!cellId || this.saving() || this.conflict()) return;
     this.clearTimer();
     if (this.voice.escuchando()) { this.voice.detener(); return; }
     this.voice.escuchar(text => {
-      if (!this.editing()) return;
+      if (this.editing()?.id !== cellId || this.week() !== week) return;
       this.reviewingVoice.set(true);
       this.draft.update(current => current ? `${current}\n${text}` : text);
       this.saved.set(false); this.persistDraft();
@@ -269,8 +327,9 @@ export class RoutinesPage {
   async closeEditor(): Promise<boolean> {
     if (!this.editing()) return true;
     if (this.voice.escuchando()) { this.voice.detener(); this.noteError.set('Revisá el dictado y volvé a guardar y cerrar.'); return false; }
+    if (this.reviewingVoice() && this.dirty()) { this.noteError.set('Revisá el dictado y elegí Guardar observación antes de continuar.'); return false; }
     if (!await this.saveNote() || this.dirty()) return false;
-    this.editor()?.nativeElement.close(); this.editing.set(null); return true;
+    this.editing.set(null); return true;
   }
 
   async canLeave(): Promise<boolean> { return !this.busy() && await this.closeEditor(); }
@@ -284,4 +343,5 @@ export class RoutinesPage {
     try { if (this.editing()) sessionStorage.setItem(this.draftKey(), this.draft()); } catch { /* Network error still keeps the in-memory draft. */ }
   }
   private clearTimer(): void { if (this.saveTimer !== null) { clearTimeout(this.saveTimer); this.saveTimer = null; } }
+  private stopImportTimer(): void { if (this.importTimer !== null) { clearInterval(this.importTimer); this.importTimer = null; } }
 }

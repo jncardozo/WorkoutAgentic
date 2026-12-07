@@ -38,6 +38,7 @@ public sealed record RoutineCellStyle(string? Background = null, string? Color =
 public sealed record RoutineSummary(int Id, string Name, string FileName, DateTime CreatedUtc, int ExerciseCount);
 public sealed record RoutineView(int Id, string Name, string FileName, bool Confirmed, RoutineLayout Layout, List<string> ExerciseIds);
 public sealed record ConfirmRoutineRequest(string? Name, List<string>? ExerciseIds);
+public sealed record EnableRoutineExercisesRequest(List<string>? ExerciseIds);
 public sealed record DriveImportRequest(string? Url);
 public sealed record SaveRoutineNoteRequest(string? Text, string? Revision);
 public sealed record RoutineNoteView(string ExerciseId, string WeekStart, string Text, string Revision, DateTime UpdatedUtc);

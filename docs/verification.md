@@ -1,5 +1,32 @@
 # Verification record
 
+## Dictado por ejercicio y carga visible — 2026-12-07
+
+- ADR-0083 y el contrato de rutinas describen el botón junto al nombre y la
+  celda editable al final de su fila, sin botones «+» ni diálogo de notas.
+- Árbol de trabajo actual: **490 pruebas backend y 287 frontend correctas**;
+  lint y build de producción Angular correctos. Incluye trabajo de NLU pendiente
+  de otra entrega; estas cifras no representan una validación aislada de Git.
+- Publicación en `dev`: copia exacta del índice, excluyendo los otros cambios
+  pendientes, con **456 pruebas backend y 287 frontend correctas**, lint y build
+  Angular correctos. La compilación aislada requirió ejecutar fuera del sandbox
+  tras un bloqueo de permisos al crear la salida; no se modificó el código.
+- Casos nuevos: identificación por encabezados e indicación inequívoca,
+  aclaración de columna, nombres repetidos, alineación de filas, destino fijo
+  del dictado, revisión explícita antes de salir/cambiar semana, progreso real
+  de subida y error sin completar, habilitación aditiva de filas con notas
+  previas intactas y rechazo de IDs o propietarios inválidos.
+- Navegador con build de producción y API local sintética: botón junto al nombre,
+  fila de registro alineada y conservación de una nota de la segunda sesión tras
+  recargar, sin completar la nota del ejercicio homónimo de la primera sesión.
+  Revisión en 1280, 390 y 320 px: desplazamiento interno de la grilla sin desborde
+  horizontal de página. Lectura en curso: barra animada, etapa y segundos activos,
+  sin porcentaje inventado. Sin errores de consola observados.
+- La prueba visual no usó el micrófono físico ni llamó a Gemini/Drive: esas
+  interacciones se verifican con respuestas controladas en tests. Queda pendiente
+  probar el dictado en el dispositivo real del alumno y el despliegue de estos
+  cambios. Servidor y archivo temporal de verificación eliminados.
+
 ## Rutinas importadas y registro semanal — 2026-12-06
 
 - ADR-0081 y `domain/rutinas-importadas.md` documentan navegación principal,

@@ -223,14 +223,17 @@ dispositivo si admite archivos; descargar PNG no requiere ese soporte.
 
 ## 3. Alcance de cuentas
 
-### Rutinas importadas (ADR-0081)
+### Rutinas importadas (ADR-0081 y ADR-0083)
 
 Las rutinas prescritas y los registros semanales de texto libre son recursos
 propios del alumno, separados de parciales y planillas confirmadas. Importar
-requiere revisión y selección explícita de celdas de ejercicio; conservar
+requiere revisión y confirmación de los ejercicios identificados; ante estructura
+ambigua, el alumno indica la columna de nombres. Conservar
 distribución y datos originales sin convertir prescripciones en resultados.
-Cada ocurrencia de ejercicio tiene una celda «Mi registro» por semana de lunes
-a domingo. Guardar notas no confirma entrenamientos ni ejecuta el NLU. Un
+Cada ocurrencia de ejercicio tiene un botón «Dictar observación» junto al nombre
+y una celda «Mi registro» al final de su fila, por semana de lunes a domingo.
+El dictado requiere revisión y guardado explícito. Guardar notas no confirma
+entrenamientos ni ejecuta el NLU. Un
 conflicto o fallo conserva el borrador y nunca reemplaza silenciosamente otra
 versión. Ver [rutinas-importadas.md](rutinas-importadas.md).
 

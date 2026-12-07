@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado (2026-12-06).
 - **Amplía:** ADR-0018, ADR-0070 y ADR-0078.
+- **Interacción actualizada por:** ADR-0083 (dictado visible, celdas de registro e identificación de columnas).
 
 ## Contexto
 
