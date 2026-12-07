@@ -29,6 +29,8 @@ public class CapturasDbContext(DbContextOptions<CapturasDbContext> options) : Id
 
     public DbSet<PlanillaFila> PlanillasFilas => Set<PlanillaFila>();
     public DbSet<StudentExerciseGroup> StudentExerciseGroups => Set<StudentExerciseGroup>();
+    public DbSet<Features.Routines.ImportedRoutine> ImportedRoutines => Set<Features.Routines.ImportedRoutine>();
+    public DbSet<Features.Routines.RoutineNote> RoutineNotes => Set<Features.Routines.RoutineNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

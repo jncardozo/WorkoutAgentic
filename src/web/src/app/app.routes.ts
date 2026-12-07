@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import type { Routes } from '@angular/router';
 import { AuthApi, requireAccount, requireGuest } from './core/auth-api';
 import type { PlanillaPage } from './features/planilla/planilla-page';
+import type { RoutinesPage } from './features/routines/routines-page';
 
 export const routes: Routes = [
   {
@@ -21,6 +22,16 @@ export const routes: Routes = [
     canActivate: mode === 'login' || mode === 'register' ? [requireGuest] : [],
     loadComponent: () => import('./features/auth/auth-page').then(m => m.AuthPage),
   })),
+  {
+    path: 'rutinas', canActivate: [requireAccount], title: 'WorkoutAgentic · Mis rutinas',
+    loadComponent: () => import('./features/routines/routines-page').then(m => m.RoutinesPage),
+    canDeactivate: [(component: RoutinesPage) => component.canLeave()],
+  },
+  {
+    path: 'rutinas/:routineId', canActivate: [requireAccount], title: 'WorkoutAgentic · Mi rutina',
+    loadComponent: () => import('./features/routines/routines-page').then(m => m.RoutinesPage),
+    canDeactivate: [(component: RoutinesPage) => component.canLeave()],
+  },
   {
     path: '', pathMatch: 'full', canActivate: [requireAccount],
     resolve: { alumnoId: () => inject(AuthApi).account()!.studentId },

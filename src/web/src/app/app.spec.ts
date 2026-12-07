@@ -31,6 +31,17 @@ describe('App', () => {
     expect(contenido?.querySelector('router-outlet')).not.toBeNull();
   });
 
+  it('muestra Mi entrenamiento y Mis rutinas al alumno autenticado', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.student-navigation')).toBeNull();
+    TestBed.inject(AuthApi).account.set({ studentId: 2, name: 'Alumno', email: 'alumno@example.test' });
+    await fixture.whenStable(); fixture.detectChanges();
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.student-navigation a')];
+    expect(links.map(link => link.textContent?.trim())).toEqual(['Mi entrenamiento', 'Mis rutinas']);
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['/', '/rutinas']);
+  });
+
   it('agrupa la identidad y el cierre de sesión dentro de Mi cuenta', async () => {
     TestBed.inject(AuthApi).account.set({ studentId: 2, name: 'Alumno de prueba', email: 'alumno@example.test' });
     const fixture = TestBed.createComponent(App);

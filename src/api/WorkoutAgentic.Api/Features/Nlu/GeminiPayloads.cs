@@ -22,7 +22,9 @@ internal sealed record GeminiInlineData(
 internal sealed record GeminiGenerationConfig(
     [property: JsonPropertyName("temperature")] double? Temperature = null,
     [property: JsonPropertyName("responseMimeType")] string? ResponseMimeType = null,
-    [property: JsonPropertyName("responseSchema")] System.Text.Json.Nodes.JsonNode? ResponseSchema = null);
+    [property: JsonPropertyName("responseSchema")] System.Text.Json.Nodes.JsonNode? ResponseSchema = null,
+    [property: JsonPropertyName("maxOutputTokens")] int? MaxOutputTokens = null,
+    [property: JsonPropertyName("thinkingConfig")] System.Text.Json.Nodes.JsonNode? ThinkingConfig = null);
 
 internal sealed record GeminiGenerateResponse(
     [property: JsonPropertyName("candidates")] IReadOnlyList<GeminiCandidate>? Candidates,

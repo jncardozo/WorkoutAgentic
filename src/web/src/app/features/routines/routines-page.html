@@ -1,0 +1,136 @@
+<header class="routine-welcome">
+  <p>Hola, {{ auth.account()?.name?.split(' ')?.[0] }}</p>
+  <h1>{{ routine() ? routine()!.confirmed ? routine()!.name : 'Revisá tu rutina' : 'Mis rutinas' }}</h1>
+  <p>{{ routine() ? 'La propuesta de tu profe y tu registro, en un mismo lugar.' : 'Importá la planilla de tu profe y llevá tu registro semana a semana.' }}</p>
+</header>
+
+@if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
+@if (busy()) { <p role="status" aria-live="polite">{{ routine() ? 'Guardando…' : 'Cargando… Si estás importando un PDF, la lectura puede tardar unos minutos.' }}</p> }
+
+@if (routine(); as current) {
+  <div class="routine-toolbar">
+    @if (current.confirmed) { <a routerLink="/rutinas">← Todas mis rutinas</a> }
+    @else { <button type="button" (click)="cancelImport()" [disabled]="busy()">Cancelar importación</button> }
+    <a [href]="api.originalUrl(current.id)" download>Descargar original</a>
+  </div>
+
+  @if (!current.confirmed) {
+    <section class="routine-panel review" aria-labelledby="review-title">
+      <h2 id="review-title">Elegí dónde querés registrar tu entrenamiento</h2>
+      <p>Compará la grilla con el original. Tocá cada celda que contiene el <strong>nombre de un ejercicio</strong>, en todas las pestañas. Las celdas marcadas tendrán «Mi registro». Volvé a tocar para desmarcar.</p>
+      <label>Nombre de la rutina <input type="text" maxlength="120" [(ngModel)]="name" [disabled]="busy()" /></label>
+      <p role="status">{{ selectedIds().length }} ejercicios seleccionados</p>
+      <button class="primary" type="button" (click)="confirmImport()" [disabled]="busy() || !selectedIds().length || !name.trim()">Confirmar importación</button>
+    </section>
+  } @else {
+    <section class="routine-panel week-panel" aria-labelledby="week-title">
+      <h2 id="week-title">Mi registro semanal</h2>
+      <div class="week-controls">
+        <button type="button" aria-label="Semana anterior" (click)="moveWeek(-1)" [disabled]="notesLoading()">←</button>
+        <label>Semana del lunes <input type="date" [ngModel]="week()" (ngModelChange)="changeWeek($event)" [disabled]="notesLoading()" /></label>
+        <button type="button" aria-label="Semana siguiente" (click)="moveWeek(1)" [disabled]="notesLoading()">→</button>
+      </div>
+      <label>Consultar otra semana
+        <select [ngModel]="week()" (ngModelChange)="changeWeek($event)" [disabled]="notesLoading()">
+          @for (savedWeek of weekOptions(); track savedWeek) { <option [value]="savedWeek">Semana del {{ savedWeek | date:'dd/MM/yyyy':'UTC' }}</option> }
+        </select>
+      </label>
+      <p class="muted">Cada semana conserva sus propios comentarios. Elegí cualquier fecha: la ubicamos en su semana de lunes a domingo.</p>
+      <label>Registrar un ejercicio
+        <select #quickExercise (change)="openById(quickExercise.value); quickExercise.value = ''" [disabled]="!notesReady() || notesLoading()">
+          <option value="">Elegí el ejercicio para escribir o dictar</option>
+          @for (exercise of exercises(); track exercise.cell.id) { <option [value]="exercise.cell.id">{{ exercise.sheet }} · {{ exercise.cell.text }}</option> }
+        </select>
+      </label>
+      @if (notesLoading()) { <p role="status">Cargando los registros de esta semana…</p> }
+      @else if (!notesReady()) { <button type="button" (click)="loadNotes()">Reintentar carga de registros</button> }
+    </section>
+  }
+
+  <details class="import-warnings">
+    <summary>Detalles de fidelidad y revisión ({{ current.layout.warnings.length }})</summary>
+    <ul>@for (warning of current.layout.warnings; track $index) { <li>{{ warning }}</li> }</ul>
+  </details>
+
+  @if (!current.confirmed) {
+    <div class="notice">La importación está en revisión. Revisá también los avisos de fidelidad antes de confirmar.</div>
+  }
+  <nav class="sheet-tabs" aria-label="Pestañas de la rutina">
+    @for (tab of current.layout.sheets; track tab.id) {
+      <button type="button" [class.active]="activeSheet() === tab.id" [attr.aria-pressed]="activeSheet() === tab.id" (click)="activeSheet.set(tab.id)">{{ tab.name }}</button>
+    }
+  </nav>
+  @if (sheet(); as active) {
+    <app-routine-grid [sheet]="active" [preview]="!current.confirmed" [exerciseIds]="selectedIds()" [notes]="notes()"
+      [locked]="busy() || (current.confirmed && !notesReady())" (exerciseSelected)="toggleExercise($event)" (editRequested)="openEditor($event)" />
+  }
+} @else if (!busy() || !routines().length) {
+  <section class="routine-panel import-panel" aria-labelledby="import-title">
+    <h2 id="import-title">Importar rutina</h2>
+    <p>Desde tu celular o computadora, o mediante un enlace de Google Drive.</p>
+    <div class="import-methods">
+      <form (ngSubmit)="importRoutine('file')">
+        <label for="routine-file">Archivo PDF, Excel o Word</label>
+        <input id="routine-file" type="file" accept=".pdf,.xlsx,.docx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          (change)="chooseFile($event)" [disabled]="busy()" />
+        <p class="muted">Hasta 10 MB. Para .xls o .doc, guardá primero una copia .xlsx o .docx.</p>
+        <button type="submit" class="primary" [disabled]="busy() || !selectedFile">Cargar archivo</button>
+      </form>
+      <form (ngSubmit)="importRoutine('drive')">
+        <label for="routine-drive">Enlace de Google Drive</label>
+        <input id="routine-drive" type="url" name="driveUrl" placeholder="https://docs.google.com/…" [(ngModel)]="driveUrl" [disabled]="busy()" />
+        <p class="muted">Google Sheets, Google Docs o un archivo compartido con acceso por enlace. Si es privado, cargá una copia descargada.</p>
+        <button type="submit" [disabled]="busy() || !driveUrl.trim()">Importar enlace</button>
+      </form>
+    </div>
+    <p class="muted">Los PDF se envían al proveedor de IA configurado para reconstruir su grilla. Excel y Word se leen sin IA. Siempre revisás el resultado antes de confirmar.</p>
+  </section>
+  <section aria-labelledby="saved-routines-title">
+    <h2 id="saved-routines-title">Tus rutinas</h2>
+    @if (routines().length) {
+      <div class="routine-list">
+        @for (entry of routines(); track entry.id) {
+          <article class="routine-panel">
+            <h3>{{ entry.name }}</h3>
+            <p>{{ entry.exerciseCount }} ejercicios · Importada el {{ entry.createdUtc | date:'dd/MM/yyyy' }}</p>
+            <a class="continue" [routerLink]="['/rutinas', entry.id]">Continuar →</a>
+          </article>
+        }
+      </div>
+    } @else if (!busy()) {
+      <p class="muted">Todavía no importaste una rutina. Empezá cargando la planilla de tu profe.</p>
+      @if (error()) { <button type="button" (click)="loadList()">Volver a cargar mis rutinas</button> }
+    }
+  </section>
+}
+
+<dialog #noteEditor class="note-editor" aria-labelledby="note-title" (cancel)="$event.preventDefault(); closeEditor()">
+  @if (editing(); as exercise) {
+    <h2 id="note-title">Mi registro</h2>
+    <p class="exercise-name">{{ exercise.text }}</p>
+    <p class="muted">Semana del {{ week() | date:'dd/MM/yyyy':'UTC' }}</p>
+    <label for="exercise-note">Tu entrenamiento y observaciones</label>
+    <textarea id="exercise-note" rows="8" maxlength="12000" placeholder="Pesos, series, RIR, back off, sensaciones… Como te resulte útil."
+      [value]="draft()" (input)="updateDraft($any($event.target).value)" [readOnly]="voice.escuchando()"></textarea>
+    <p class="muted">{{ draft().length }} / 12000 · Se guarda el texto tal como lo revisás.</p>
+    @if (voice.soportado) {
+      <button type="button" [class.primary]="voice.escuchando()" [disabled]="saving() || !!conflict()"
+        [attr.aria-pressed]="voice.escuchando()" (click)="toggleVoice()">{{ voice.escuchando() ? 'Detener dictado · ' + voice.remainingSeconds() + ' s' : 'Dictar mi registro' }}</button>
+    } @else { <p class="muted">El navegador no ofrece dictado. Podés escribir o usar el micrófono del teclado.</p> }
+    @if (voice.parcial()) { <p role="status">{{ voice.parcial() }}</p> }
+    @if (voice.fallo()) { <p role="alert">{{ voice.fallo() }}</p> }
+    @if (noteError()) { <p class="notice error" role="alert">{{ noteError() }}</p> }
+    @if (conflict(); as stored) {
+      <section class="notice" aria-label="Versión guardada en otro dispositivo">
+        <h3>Versión guardada</h3><pre>{{ stored.text }}</pre>
+        <button type="button" (click)="useStoredVersion()">Usar versión guardada</button>
+        <button type="button" (click)="overwriteStoredVersion()" [disabled]="saving()">Reemplazar con mi borrador</button>
+      </section>
+    }
+    <p role="status" aria-live="polite">{{ saving() ? 'Guardando…' : reviewingVoice() ? 'Revisá el dictado y pulsá Guardar registro.' : saved() ? 'Registro guardado' : dirty() ? 'Cambios pendientes' : 'Sin cambios pendientes' }}</p>
+    <div class="editor-actions">
+      <button type="button" (click)="saveNote()" [disabled]="saving() || voice.escuchando() || !dirty() || !!conflict()">Guardar registro</button>
+      <button type="button" class="primary" (click)="closeEditor()" [disabled]="saving() || voice.escuchando() || !!conflict()">Guardar y cerrar</button>
+    </div>
+  }
+</dialog>

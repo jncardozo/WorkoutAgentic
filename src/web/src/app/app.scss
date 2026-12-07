@@ -3,6 +3,33 @@
   min-height: 100dvh;
 }
 
+.student-navigation {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  margin: 0 0 22px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: var(--glass-sheen), var(--panel-2);
+}
+.student-navigation a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px;
+  border-radius: 11px;
+  color: var(--texto);
+  text-align: center;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+.student-navigation a.active { background: var(--acento); color: #15100b; }
+.student-navigation a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+@media print { .student-navigation { display: none; } }
+
 @media screen {
   :host:has(app-planilla-page) {
     background:

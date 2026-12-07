@@ -7,6 +7,7 @@ using WorkoutAgentic.Api.Features.CapturaTexto;
 using WorkoutAgentic.Api.Features.Nlu;
 using WorkoutAgentic.Api.Features.PlanillaApi;
 using WorkoutAgentic.Api.Features.Hosting;
+using WorkoutAgentic.Api.Features.Routines;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,6 +17,7 @@ builder.Services.AddCapturasDb(builder.Configuration);
 builder.Services.AddNluCaptura();
 builder.Services.AddCapturaSesion();
 builder.Services.AddPlanillaApi();
+builder.Services.AddRoutines();
 builder.Services.AddStudentAuth(builder.Configuration, builder.Environment);
 builder.Services.AddAppHosting(builder.Configuration);
 
@@ -53,6 +55,7 @@ app.Use(async (context, next) =>
 // Los endpoints reales entran por vertical slices.
 app.MapCapturaTexto();
 app.MapPlanillaApi();
+app.MapRoutines();
 app.MapStudentAuth();
 app.MapLegalAgreement();
 app.MapAppHosting();

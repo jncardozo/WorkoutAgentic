@@ -5,6 +5,7 @@ import { AuthApi } from '../../core/auth-api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { StudentNavigation } from '../../core/student-navigation';
 
 @Component({
   selector: 'app-auth-page', imports: [FormsModule, RouterLink],
@@ -15,6 +16,7 @@ export class AuthPage {
   private readonly auth = inject(AuthApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly navigation = inject(StudentNavigation);
   readonly mode = this.route.snapshot.data['mode'] as 'login' | 'register' | 'forgot' | 'reset' | 'request';
   private readonly invitationParams = new URLSearchParams(this.route.snapshot.fragment ?? '');
   readonly invitationToken = this.invitationParams.get('invitation') ?? '';
@@ -68,7 +70,7 @@ export class AuthPage {
         else if (this.mode === 'reset') {
           this.message.set('Contraseña actualizada. Ya podés iniciar sesión.');
           void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
-        } else void this.router.navigateByUrl('/', { replaceUrl: true });
+        } else void this.router.navigateByUrl(this.navigation.landing(this.auth.account()?.studentId), { replaceUrl: true });
       },
       error: (error: unknown) => {
         this.busy.set(false);

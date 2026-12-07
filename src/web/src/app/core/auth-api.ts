@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
 import { catchError, map, of, switchMap, tap, throwError } from 'rxjs';
+import { StudentNavigation } from './student-navigation';
 
 export interface Account { studentId: number; name: string; email: string; agreementAccepted?: boolean }
 export interface AccessRequestInfo { requestUrl: string | null; contactEmail: string | null }
@@ -64,6 +65,7 @@ const signOutNavigation = Symbol('signOut');
 export const requireGuest: CanActivateFn = () => {
   const auth = inject(AuthApi);
   const router = inject(Router);
+  const navigation = inject(StudentNavigation);
   // CanDeactivate runs first: canceling a pending edit must not revoke the session.
   // Navigation info is transient and cannot be replayed by the browser's Back button.
   if (router.currentNavigation()?.extras.info === signOutNavigation) {
@@ -71,7 +73,7 @@ export const requireGuest: CanActivateFn = () => {
   }
   return auth.load().pipe(
     map(account => account
-      ? new RedirectCommand(router.createUrlTree([account.agreementAccepted === true ? '/' : '/acuerdo-qa']), { replaceUrl: true })
+      ? new RedirectCommand(router.createUrlTree([account.agreementAccepted === true ? navigation.landing(account.studentId) : '/acuerdo-qa']), { replaceUrl: true })
       : true),
     catchError(() => of(true)),
   );

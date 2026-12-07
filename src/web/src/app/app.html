@@ -33,6 +33,12 @@
 
 <main class="contenido">
   @if (logoutError()) { <p role="alert">{{ logoutError() }}</p> }
+  @if (auth.account() && (currentUrl() === '/' || currentUrl().startsWith('/rutinas'))) {
+    <nav class="student-navigation" aria-label="Entrenamiento y rutinas">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">Mi entrenamiento</a>
+      <a routerLink="/rutinas" routerLinkActive="active" ariaCurrentWhenActive="page">Mis rutinas</a>
+    </nav>
+  }
   <router-outlet />
 </main>
 @if (backExit.promptVisible()) {

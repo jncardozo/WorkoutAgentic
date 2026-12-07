@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthApi, signOut } from '../../core/auth-api';
+import { StudentNavigation } from '../../core/student-navigation';
 import { AgreementApi, AgreementDocument } from './agreement-api';
 
 @Component({
@@ -14,6 +15,7 @@ import { AgreementApi, AgreementDocument } from './agreement-api';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AgreementPage {
+  private readonly navigation = inject(StudentNavigation);
   readonly auth = inject(AuthApi);
   private readonly api = inject(AgreementApi);
   private readonly router = inject(Router);
@@ -46,7 +48,7 @@ export class AgreementPage {
     this.api.accept(document).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: account => {
         this.busy.set(false);
-        if (account?.agreementAccepted) void this.router.navigateByUrl('/', { replaceUrl: true });
+        if (account?.agreementAccepted) void this.router.navigateByUrl(this.navigation.landing(account.studentId), { replaceUrl: true });
         else this.error.set('No pudimos verificar la aceptación. Volvé a iniciar sesión.');
       },
       error: (error: unknown) => {

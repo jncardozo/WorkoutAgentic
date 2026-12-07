@@ -1,0 +1,29 @@
+<p class="grid-hint">Deslizá la grilla para ver todas las columnas. «Mi registro» está a la derecha.</p>
+<div class="grid-scroll" tabindex="0" role="region" [attr.aria-label]="'Planilla ' + sheet().name">
+  <div class="original-grid" [style.grid-template-columns]="columns()" [style.grid-template-rows]="rows()">
+    @for (cell of sheet().cells; track cell.id) {
+      <div class="source-cell" [class.exercise-selected]="selected().has(cell.id)" [style]="cellStyle(cell)">
+        @if (preview() && cell.text.trim()) {
+          <button type="button" class="select-cell" [disabled]="locked()" [attr.aria-pressed]="selected().has(cell.id)"
+            [attr.aria-label]="'Marcar como ejercicio: ' + cell.text" (click)="exerciseSelected.emit(cell.id)">
+            <span class="selection-mark" aria-hidden="true">{{ selected().has(cell.id) ? '✓' : '＋' }}</span>{{ cell.text }}
+          </button>
+        } @else { <span>{{ cell.text }}</span> }
+      </div>
+    }
+    <div class="note-heading" [style.grid-column]="sheet().columnWidths.length + 1">Mi registro</div>
+    @for (row of rowExercises(); track row.row) {
+      <div class="note-cell" [style.grid-row]="row.row + 2" [style.grid-column]="sheet().columnWidths.length + 1">
+        @for (cell of row.cells; track cell.id) {
+          @if (preview()) { <span class="preview-note">Registro para {{ cell.text }}</span> }
+          @else {
+            <button type="button" [disabled]="locked()" (click)="editRequested.emit(cell)" [attr.aria-label]="'Mi registro de ' + cell.text">
+              <strong>{{ cell.text }}</strong>
+              <span>{{ noteMap().get(cell.id) || '＋ Escribí o dictá tu registro' }}</span>
+            </button>
+          }
+        }
+      </div>
+    }
+  </div>
+</div>

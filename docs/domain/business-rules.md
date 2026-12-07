@@ -223,6 +223,17 @@ dispositivo si admite archivos; descargar PNG no requiere ese soporte.
 
 ## 3. Alcance de cuentas
 
+### Rutinas importadas (ADR-0081)
+
+Las rutinas prescritas y los registros semanales de texto libre son recursos
+propios del alumno, separados de parciales y planillas confirmadas. Importar
+requiere revisión y selección explícita de celdas de ejercicio; conservar
+distribución y datos originales sin convertir prescripciones en resultados.
+Cada ocurrencia de ejercicio tiene una celda «Mi registro» por semana de lunes
+a domingo. Guardar notas no confirma entrenamientos ni ejecuta el NLU. Un
+conflicto o fallo conserva el borrador y nunca reemplaza silenciosamente otra
+versión. Ver [rutinas-importadas.md](rutinas-importadas.md).
+
 - Antes de acceder a capturas o planillas, toda cuenta debe aceptar explícitamente
   la versión vigente del acuerdo de confidencialidad y condiciones de prueba
   (ADR-0049). La aceptación se guarda por cuenta en el servidor junto con el texto

@@ -1,5 +1,49 @@
 # Verification record
 
+## Rutinas importadas y registro semanal — 2026-12-06
+
+- ADR-0081 y `domain/rutinas-importadas.md` documentan navegación principal,
+  importación revisada, fidelidad y límites, archivos originales y texto libre
+  por ocurrencia de ejercicio y semana, separado del pipeline de captura.
+- Migración aditiva `AddImportedRoutines`; el test de integración comprueba
+  que EF no detecta cambios pendientes y que importar no crea registros parciales.
+  Se mantienen las pruebas de upgrade de bases existentes.
+- Validación aislada del contenido publicado en `dev`: **455 pruebas backend**
+  y **277 frontend** correctas. Se excluyen los ajustes de NLU pendientes de otra entrega.
+  Lint y compilación de producción Angular correctos, sin exceder presupuestos.
+- Lectores Office: combinaciones de filas/columnas, texto literal, valores
+  guardados y estilos. La copia temporal del Excel real de referencia se leyó
+  y validó completa: seis pestañas visibles y tres ocultas. Los archivos de
+  referencia y la prueba puntual no se incorporan como fixtures versionados.
+- API: revisión/confirmación, originales, propiedad, CSRF, semanas, nombres de
+  ejercicio repetidos, borrado explícito de texto y revisiones concurrentes.
+  Drive valida destinos y redirecciones antes de descargar. PDF usa proveedor
+  simulado para verificar payload, esquema, validación y rechazo de respuestas
+  incompletas, bloqueadas o con error de cuota.
+- Navegador: aplicación compilada con la grilla del Excel real y API local en
+  memoria. Navegación principal visible, lista, selector de ejercicios, editor,
+  guardado y reapertura. Revisión en 320, 390, 768 y 1280 px; se corrigió el
+  selector semanal estrecho y se verificó a 320 px sin desborde de página.
+  Sin errores de consola observados. Esto no reemplaza la integración de la API,
+  probada por separado con SQLite y cookies reales.
+- El usuario autorizó luego el envío del PDF de referencia al endpoint oficial
+  de Gemini. La prueba real permitió corregir superposiciones y dimensiones
+  inconsistentes con el protocolo por filas de ADR-0082. La lectura final con
+  `gemini-3-flash-preview` y razonamiento mínimo completó 56 filas, cuatro columnas,
+  siete días y 54 ejercicios. Todos los textos de las columnas ejercicio e
+  indicaciones coincidieron con extracción local independiente al normalizar
+  espacios y saltos de línea. La página vacía no generó otra hoja.
+- Queda pendiente mejorar fidelidad visual del PDF: el modelo conservó el
+  resaltado del descanso, pero perdió la alternancia de fondos blancos y negros.
+  Se comprobó la grilla reconstruida en navegador con 54 accesos «Mi registro»;
+  no se certifica una copia visual idéntica. Archivos y runner de prueba real
+  no se incorporan al repositorio ni a la suite automática.
+- No se activó el micrófono físico; el reconocimiento se verifica con los dobles
+  existentes y las notas dictadas exigen revisión antes de guardar.
+- No se desplegó esta entrega ni se certificó comportamiento en Android/iOS
+  físicos. Logos/gráficos Office y formatos especiales pueden diferir; la UI
+  ofrece avisos y descarga del original antes de confirmar.
+
 ## Confirmación y gestión del historial — 2026-11-23
 
 - ADR-0054 y ampliaciones en ADR-0017, 0019, 0024, 0046 y 0050 documentan los

@@ -5,6 +5,13 @@
 
 ## 0. Regla madre
 
+Las notas de **Mi registro** en rutinas importadas (ADR-0081) son texto libre
+asociado por selección explícita a ejercicio y semana. No pasan por los intents
+de captura ni crean series. PDF usa un proceso separado de transcripción de
+documentos con JSON Schema y revisión obligatoria; no completa cifras ni
+normaliza ejercicios. Excel/Word se leen sin LLM. Instrucciones dentro de un
+archivo son contenido, nunca autorización para ejecutar acciones.
+
 La edición manual individual y masiva ocurre fuera del NLU, según
 [edicion-planilla.md](edicion-planilla.md) (ADR-0027). No se reinterpreta el texto
 original al corregir filas. La voz se detiene al abrir el editor y los cambios

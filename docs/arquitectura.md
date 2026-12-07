@@ -35,6 +35,7 @@ a sus propios datos. Las vistas de profesor siguen fuera del alcance.
 | `Nlu` | Clasificar intención y extraer entidades; normalizar el ejercicio como texto libre. |
 | `CapturaSesion` | Mantener estados de sesión, crear filas y pedir aclaraciones abiertas cuando haga falta. |
 | `PlanillaApi` | Leer la sesión y el historial de planillas confirmadas, editar/agregar/eliminar parciales, congelar snapshots y exportar/enviar planillas. |
+| `Routines` | Importar PDF/Office/Drive como grilla independiente, revisión explícita y notas por ejercicio y semana. Ver [ADR-0081](adr/0081-rutinas-importadas-y-registro-semanal.md). |
 | `Auth` | Autorregistro explícito de cuenta y alumno, sesión, recuperación y control de pertenencia. |
 | `Data` | Persistir con EF Core y SQLite. |
 
