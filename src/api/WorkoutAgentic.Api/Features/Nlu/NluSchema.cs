@@ -37,6 +37,18 @@ internal static class NluSchema
         "observaciones": { "type": "string", "nullable": true },
         "ultima_serie": { "type": "boolean", "nullable": true },
         "siguiente_ejercicio_texto": { "type": "string", "nullable": true },
+        "series_enumeradas": { "type": "boolean", "nullable": true },
+        "ejercicios_combinados": {
+          "type": "array", "nullable": true,
+          "items": {
+            "type": "object",
+            "properties": {
+              "ejercicio": { "type": "string" },
+              "carga_externa": { "type": "boolean", "nullable": true }
+            },
+            "required": ["ejercicio", "carga_externa"]
+          }
+        },
         "es_rm": { "type": "boolean", "nullable": true },
         "series": {
           "type": "array",
@@ -68,7 +80,7 @@ internal static class NluSchema
           "required": ["campo", "pregunta"]
         }
       },
-      "required": ["intent", "confianza", "ejercicio", "ejercicio_normalizado", "serie", "cantidad_series", "repeticiones", "peso", "unidad", "tiempo_segundos", "descanso_segundos", "comentarios", "observaciones", "ultima_serie", "siguiente_ejercicio_texto", "es_rm", "series", "aclarar"]
+      "required": ["intent", "confianza", "ejercicio", "ejercicio_normalizado", "serie", "cantidad_series", "repeticiones", "peso", "unidad", "tiempo_segundos", "descanso_segundos", "comentarios", "observaciones", "ultima_serie", "siguiente_ejercicio_texto", "series_enumeradas", "ejercicios_combinados", "es_rm", "series", "aclarar"]
     }
     """;
 

@@ -24,8 +24,9 @@ internal sealed partial class SesionCapturaServicio
             return TechniqueQuestion;
 
         var prefix = analysis.TextoProcesado[..marker.Index];
+        var combination = entities.CombinedExercises is { Count: > 1 };
         var literal = TechniqueNameKey(entities.EjercicioTexto ?? entities.EjercicioNormalizado);
-        if (literal.Length > 0 && marker.Index > 0
+        if (!combination && literal.Length > 0 && marker.Index > 0
             && !$" {TechniqueNameKey(prefix)} ".Contains($" {literal} ", StringComparison.Ordinal))
             return TechniqueQuestion;
 
@@ -39,7 +40,7 @@ internal sealed partial class SesionCapturaServicio
 
         // Una serie principal con cifras inequívocas antes de la técnica no puede
         // recibir por error las cifras del drop set. No deducir cifras ausentes.
-        if (!IsObservationUpdate(entities) && (entities.CantidadSeries == 1
+        if (!combination && !IsObservationUpdate(entities) && (entities.CantidadSeries == 1
             || entities.CantidadSeries is null && entities.SerieOrdinal is not null && entities.Series is not { Count: > 0 }))
         {
             var detail = entities.Series?.FirstOrDefault(d => d.Ordinal == 1);

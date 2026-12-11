@@ -488,23 +488,26 @@
                 </button>
               </div>
               @if (viva.filas.length > 0) {
-                <div class="session-destructive-actions">
+                <div class="session-destructive-actions bulk-delete-actions">
                   @if (borrarTodasEnConfirmacion()) {
-                    <div class="confirmacion-borrado-total" role="group" aria-label="Confirmar eliminación masiva">
+                    <div class="confirmacion-borrado-total bulk-delete-confirmation" role="group" aria-label="Confirmar eliminación masiva">
                       <span>¿Eliminar todos los registros?</span>
-                      <button type="button" class="btn-enlace btn-eliminar" (click)="eliminarTodasLasFilas()" [disabled]="accionEnCurso()">
+                      <button type="button" class="btn bulk-delete-button" (click)="eliminarTodasLasFilas()" [disabled]="accionEnCurso()">
                         Sí, eliminar todo
                       </button>
-                      <button type="button" class="btn-enlace" (click)="cancelarBorradoTotal()">Cancelar</button>
+                      <button type="button" class="btn" (click)="cancelarBorradoTotal()">Cancelar</button>
                     </div>
                   } @else {
                     <button
                       type="button"
-                      class="btn-enlace btn-eliminar"
+                      class="btn bulk-delete-button"
                       (click)="pedirBorradoTotal()"
                       [disabled]="accionEnCurso() || filaEditandoId() !== null || altaAbierta() || inlineLocked()"
                     >
-                      Eliminar todos
+                      <svg class="icono-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <span>Eliminar todos los registros</span>
                     </button>
                   }
                 </div>

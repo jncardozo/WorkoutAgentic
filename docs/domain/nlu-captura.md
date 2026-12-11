@@ -25,6 +25,8 @@ LLM → pedir reenvío, sin alterar filas, estados o reintentos de aclaración.
 
 - CARGA_EJERCICIO: ejercicio + cantidad de series (1..30), con o sin datos.
   Crea N filas. Ejercicio + ordinal sin datos conserva el alta puntual histórica.
+  Una enumeración explícita desde la primera, sin huecos, también puede crear
+  las filas si el ejercicio todavía no existe en esta sesión (ADR-0080).
 - CARGA_SERIE: ordinal(es) + reps, peso, comentarios u observaciones. Actualiza
   filas existentes, incluso si nombra el ejercicio; nunca crea filas implícitas.
   También admite observaciones sin ordinal: alcanzan todas las series del
@@ -51,6 +53,8 @@ propuesta por el LLM. Sin ejercicio o cantidad/ordinal para un alta: guía, sin 
 | es_rm | Declaración de 1RM: true marca, false quita explícitamente, null conserva; también en cada detalle de series (ADR-0055) |
 | series | Lista de detalles con serie, repeticiones, peso, unidad, comentarios, observaciones |
 | siguiente_ejercicio_texto | Sufijo literal desde el siguiente ejercicio independiente hasta el final; null si no existe. Se interpreta por separado, sin confundir un complemento de superserie con un ejercicio nuevo (ADR-0077) |
+| ejercicios_combinados | Lista de miembros literales en orden de primera mención, con ejercicio y carga_externa (true/false/null si incierta); null para técnicas aisladas, notas y consultas (ADR-0080) |
+| series_enumeradas | True para ejercicio nombrado con ordinales 1..N y datos, sin cantidad total ni orden de corrección; cantidad_series y serie raíz null. El backend crea para un ejercicio nuevo o actualiza sus ordinales existentes (ADR-0080) |
 | aclarar | Campo y pregunta abierta cuando el contenido es realmente ambiguo |
 | tiempo_segundos, descanso_segundos | Siempre null; no se capturan en el MVP |
 
@@ -125,6 +129,53 @@ Casos de aceptación:
   60» → press con su nota y dos filas de remo 10/60 sin esa nota.
 - «Rest pause de 15 segundos y 3 repeticiones» posterior → completar solo notas
   vacías del último ejercicio, conservando repeticiones/pesos principales.
+
+**Combinaciones por serie (ADR-0080):** superserie/súper serie/super serie/superset
+y biserie combinan dos ejercicios; triserie/tri serie combina tres. El término
+puede aparecer antes de las series. El contexto de la combinación permanece al
+empezar otra serie: cada fila recibe los datos principales y sus complementos
+particulares, sin absorber todas las series dentro de una sola observación.
+
+- Principal = primer miembro con carga externa (barra, mancuernas, polea, máquina
+  o lastre explícito). Si todos son de peso corporal sin lastre, principal = primero
+  y carga «al cuerpo», sin kilogramos inventados. La clasificación del NLU no
+  permite deducir cantidades omitidas.
+- Solo el principal crea un bloque de ejercicio. Todos los demás miembros van en
+  Observaciones de su serie, incluso los mencionados antes del principal. Conservar
+  nombres, variantes, repeticiones y cargas de esos complementos. Las notas previas
+  siguen protegidas por ADR-0076.
+- `ejercicios_combinados` contiene solo los nombres literales realmente mencionados,
+  en orden, y su clasificación de carga. El principal extraído debe coincidir con
+  la selección convenida. Miembros repetidos, inventados, fuera de orden, con tipo
+  incierto, datos de peso corporal incompatibles o complementos perdidos en alguna
+  nota requieren aclaración sin cambiar filas. No usar el agarre de un complemento
+  para renombrar el principal. Si su normalización agrega o pierde equipo o
+  inclinación, conservar el nombre literal comprobado.
+- Una triserie con dos miembros se procesa como principal + complemento. Tras
+  aplicarla, mostrar: «Dictaste triserie pero mencionaste dos ejercicios, así que
+  te cargué dos ejercicios. El principal está en la planilla y el complemento en
+  Observaciones». No inventar un tercero ni detener la carga para solicitarlo.
+  Una carga rechazada o sin cambios no muestra ese aviso de éxito.
+- Enumerar primera/segunda/tercera con nombre y datos permite crear esas tres filas
+  sin decir «tres series». `series_enumeradas=true` no es una cantidad inferida por
+  el proveedor: requiere ordinales únicos y continuos 1..N, hasta 30, con datos en
+  `series`. Si el ejercicio ya está cargado en la sesión actual, actualizar esos
+  ordinales sin duplicar filas. Una cantidad total explícita sigue creando otro
+  lote según las reglas anteriores. Una corrección explícita mantiene su ruta de
+  actualización; huecos o enumeraciones contradictorias requieren aclaración,
+  sin crear filas intermedias. La unidad común puede trasladarse a cada detalle;
+  nunca se deducen repeticiones o pesos ausentes.
+
+Ejemplos:
+
+- «Press de banca súper serie con flexiones de brazos primera serie 12 con 20 kg
+  y 20 flexiones segunda serie 8 con 60 kg y 10 flexiones tercera serie 8 con 80 kg
+  y 10 flexiones» → press 1..3, reps 12/8/8, kg 20/60/80 y observaciones particulares
+  con 20/10/10 flexiones; no crear filas de flexiones.
+- «Flexiones triserie con extensiones de tríceps en polea y press con mancuernas»
+  con datos de serie → principal extensiones; flexiones y press en Observaciones.
+- «Flexiones superserie con dominadas sin lastre» con datos de serie → flexiones
+  como principal, unidad PesoCorporal; dominadas en Observaciones.
 
 Peso: kg por defecto; lb se convierte en backend ×0,45359237, redondeo a dos
  decimales away-from-zero; «al cuerpo» → PesoCorporal y peso null. Reps >=1,

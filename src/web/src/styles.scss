@@ -254,6 +254,19 @@ h3 {
   color: var(--peligro-suave);
 }
 
+/* Acciones de borrado masivo: visibles sin competir con la confirmación naranja. */
+.bulk-delete-actions .btn { min-height: 48px; font-size: 14px; font-weight: 600; }
+.bulk-delete-button {
+  width: 100%;
+  border-color: #fb718580;
+  background: linear-gradient(135deg, #fb71851f, #fb71850a), var(--panel-2);
+  color: var(--peligro-suave);
+  box-shadow: inset 0 1px 0 #ffffff08;
+}
+.bulk-delete-button:hover:not(:disabled) { border-color: var(--peligro); background: #fb71852e; color: #ffe4e6; }
+.bulk-delete-confirmation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.bulk-delete-confirmation > span { grid-column: 1 / -1; font-size: 14px; color: var(--peligro-suave); }
+
 /* Botón de acción principal Energy Orange */
 .btn-enviar {
   display: inline-flex;

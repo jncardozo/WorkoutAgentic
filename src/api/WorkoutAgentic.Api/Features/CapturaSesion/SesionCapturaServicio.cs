@@ -51,21 +51,27 @@ internal sealed partial class SesionCapturaServicio(
         var alumno = await db.Alumnos.SingleOrDefaultAsync(a => a.Id == alumnoId, cancellationToken)
                      ?? throw new InvalidOperationException(
                          $"Alumno {alumnoId} inexistente: el borde valida 404 antes de aplicar.");
-        string? variantQuestion = null;
-        if (EsIntentoDeCarga(analisis) && analisis.Entidades is { } entities)
+        string? variantQuestion = ValidateCombinationCapture(analisis) ?? ValidateSeriesEnumeration(analisis);
+        if (variantQuestion is null && EsIntentoDeCarga(analisis) && analisis.Entidades is { } entities)
         {
-            var variant = ExerciseVariantGuard.Protect(entities, analisis.TextoProcesado,
+            // En una combinación el primer miembro puede ser corporal y otro
+            // miembro puede tener un agarre distinto: proteger solo al principal.
+            var identitySource = entities.CombinedExercises is { Count: > 1 }
+                ? entities.EjercicioTexto! : analisis.TextoProcesado;
+            var variant = ExerciseVariantGuard.Protect(entities, identitySource,
                 inspectPrefix: !IsObservationUpdate(entities) || HasObservationNamePrefix(analisis.TextoProcesado));
-            analisis = analisis with { Entidades = variant.Entities };
+            analisis = analisis with { Entidades = PreserveCombinationModifiers(variant.Entities) };
             variantQuestion = variant.Question;
         }
+        if (variantQuestion is null)
+            analisis = await PrepareCombinationAndEnumerationAsync(alumnoId, analisis, cancellationToken);
         var validation = variantQuestion ?? ValidateCapture(analisis);
         if (validation is not null)
         {
             var current = await SesionRecienteAsync(alumnoId, cancellationToken);
             return new(validation, current?.Id ?? 0, AclaracionCreada: false, PreserveDraft: true);
         }
-        return await NucleoAsync(alumno, analisis, ahora, cancellationToken);
+        return AddCombinationNotice(await NucleoAsync(alumno, analisis, ahora, cancellationToken), analisis);
     }
 
     // Núcleo de identificado de sesión + resolución de aclaraciones + intent.

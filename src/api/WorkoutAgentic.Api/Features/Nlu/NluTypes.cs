@@ -45,7 +45,12 @@ public sealed record EntidadesNlu(
     string? Observations = null,
     IReadOnlyList<SeriesDetail>? Series = null,
     bool? IsOneRepMax = null,
-    bool? TargetsLastSeries = null);
+    bool? TargetsLastSeries = null,
+    IReadOnlyList<CombinationExercise>? CombinedExercises = null,
+    bool? SeriesFromOrdinals = null);
+
+// Miembros literales en orden de mención; solo metadatos de interpretación.
+public sealed record CombinationExercise(string Exercise, bool? ExternalLoad);
 
 // Ordinal relativo 1..N en un alta por cantidad; ordinal real al actualizar.
 public sealed record SeriesDetail(

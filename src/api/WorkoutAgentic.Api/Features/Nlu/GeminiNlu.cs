@@ -25,7 +25,13 @@ internal sealed record AnalisisNluJson(
     [property: JsonPropertyName("series")] List<SeriesDetailJson>? Series,
     [property: JsonPropertyName("es_rm")] bool? IsOneRepMax = null,
     [property: JsonPropertyName("ultima_serie")] bool? TargetsLastSeries = null,
-    [property: JsonPropertyName("siguiente_ejercicio_texto")] string? FollowingExerciseText = null);
+    [property: JsonPropertyName("siguiente_ejercicio_texto")] string? FollowingExerciseText = null,
+    [property: JsonPropertyName("ejercicios_combinados")] List<CombinationExerciseJson>? CombinedExercises = null,
+    [property: JsonPropertyName("series_enumeradas")] bool? SeriesFromOrdinals = null);
+
+internal sealed record CombinationExerciseJson(
+    [property: JsonPropertyName("ejercicio")] string? Exercise,
+    [property: JsonPropertyName("carga_externa")] bool? ExternalLoad);
 
 internal sealed record SeriesDetailJson(
     [property: JsonPropertyName("serie")] int Serie,
@@ -75,6 +81,17 @@ internal sealed class GeminiNlu(
         No propagues un peso particular a otras series. Un valor no dicho queda null.
         '3x12 con 60' con ejercicio → cantidad_series=3, repeticiones=12, peso=60.
 
+        SERIES ENUMERADAS SIN CANTIDAD TOTAL: ejercicio nombrado + datos de primera,
+        segunda, tercera, etc. sin decir 'tres series' → series_enumeradas=true,
+        cantidad_series=null, serie raíz=null, datos en series por ordinal explícito.
+        No copies el máximo ordinal a cantidad_series: el backend decide si crea
+        esas filas (ejercicio nuevo) o actualiza sus ordinales (ejercicio existente).
+        Solo si enumera desde 1 sin huecos. Una única 'primera serie' con datos vale.
+        Sin nombre, con huecos, referencia a 'última', observaciones puras o un
+        comando de corrección/actualización: series_enumeradas=null y actualización
+        normal. Si dice la cantidad total, usá cantidad_series y series_enumeradas=null.
+        No inventes ninguna fila intermedia, valor o cantidad por decir superserie.
+
         TÉCNICAS COMO OBSERVACIONES, SIN PEDIR LA PALABRA 'observaciones':
         superserie/super serie/superset, biserie, triserie, serie gigante,
         drop set/dropset/drop-set, serie descendente, descarga y rest pause/rest-pause.
@@ -92,6 +109,46 @@ internal sealed class GeminiNlu(
         fuera de observaciones; sin destino explícito, el backend usa el último ejercicio.
         Una consulta ('¿qué es un drop set?') sigue siendo AYUDA, sin guardar notas.
         Conservá negaciones ('no hice drop set') y todas las cifras del relato.
+        COMBINACIONES: superserie/super serie/súper serie/superset/biserie son dos
+        ejercicios; triserie/tri serie son tres. Al dictar una combinación completa,
+        ejercicios_combinados contiene SOLO los ejercicios nombrados, en el orden
+        de su PRIMERA mención, con nombre LITERAL y carga_externa=true para barras,
+        mancuernas, poleas, máquinas o lastre explícito; false para peso corporal sin
+        lastre; null solo si no podés distinguirlo (en ese caso pedí aclaración).
+        No inventes un tercer miembro por decir triserie si solo nombró dos.
+        Si dijo triserie pero nombró dos, procesá esos dos sin preguntar por el
+        tercero: el backend agregará el aviso correspondiente al guardar.
+        Principal = PRIMERO con carga externa de esa lista; si TODOS son corporales,
+        principal = primero con unidad peso_corporal, peso=null. ejercicio y
+        ejercicio_normalizado identifican SOLO ese principal, sin el nombre de la
+        técnica ni sus complementos. Las cifras del principal van a reps/peso;
+        TODOS los demás miembros van a observaciones, incluso los mencionados antes
+        del principal. Conservar nombre, reps y cargas de cada complemento dicho.
+        Una combinación con dos ejercicios cargados no crea dos bloques en la grilla.
+        Decir 'superserie' antes de los ordinales NO convierte todo el dictado en
+        observaciones: el contexto de los miembros se mantiene para CADA nueva serie.
+        Cada fila recibe las cifras principales de esa serie y su propia observación
+        que comienza con 'Superserie' o 'Triserie'; no copiar una cifra particular
+        a otra serie ni crear un ejercicio independiente para el complemento.
+        Conservá el nombre completo de cada complemento (incluyendo equipo y agarre)
+        dentro de su observación en cada serie; no omitas ningún miembro nombrado.
+        Ejemplo EXACTO 'press de banca súper serie con flexiones de brazos primera
+        serie 12 repeticiones con 20 kg y 20 flexiones de brazos segunda serie 60 kg
+        8 repeticiones con 10 flexiones brazos tercera serie 80 kg 8 repeticiones
+        con 10 flexiones de brazos' → ejercicio='press de banca',
+        ejercicios_combinados=[{ejercicio:'press de banca',carga_externa:true},
+        {ejercicio:'flexiones de brazos',carga_externa:false}], series_enumeradas=true,
+        cantidad_series=null, raíz reps/peso/unidad/observaciones=null, detalles:
+        1:12/20kg y 'Superserie con 20 flexiones de brazos'; 2:8/60kg y 'Superserie
+        con 10 flexiones de brazos'; 3:8/80kg y 'Superserie con 10 flexiones de brazos'.
+        'Flexiones de brazos triserie con extensiones de tríceps en polea y press
+        de banca con mancuernas, primera serie 20 flexiones, extensiones 12 con
+        30 kg y press 10 con 20 kg' → principal extensiones de tríceps en polea,
+        serie 1 reps=12 peso=30kg; observaciones='Triserie con 20 flexiones de brazos
+        y press de banca con mancuernas 10 repeticiones con 20 kg'. Lista de tres
+        miembros, cargas false/true/true, series_enumeradas=true, cantidad=null.
+        Sin combinación completa nombrada (técnica sola, notas posteriores,
+        consulta o drop set/rest pause/descarga): ejercicios_combinados=null.
         Superserie: los datos atribuidos EXPLÍCITAMENTE al ejercicio principal siguen
         siendo sus datos aunque aparezcan después del término. Ejemplo 'Press de banca
         inclinado una serie, super serie con flexiones de brazo, 20 kilogramos de press
@@ -431,7 +488,10 @@ internal sealed class GeminiNlu(
             detail.Serie, detail.Reps, detail.Weight, ParseUnidad(detail.Unit),
             TrimVacio(detail.Comments), TrimVacio(detail.Observations), detail.IsOneRepMax)).ToArray(),
         IsOneRepMax: datos.IsOneRepMax,
-        TargetsLastSeries: datos.TargetsLastSeries);
+        TargetsLastSeries: datos.TargetsLastSeries,
+        CombinedExercises: datos.CombinedExercises?.Select(exercise => new CombinationExercise(
+            TrimVacio(exercise?.Exercise) ?? string.Empty, exercise?.ExternalLoad)).ToArray(),
+        SeriesFromOrdinals: datos.SeriesFromOrdinals);
 
     private static string? TrimVacio(string? texto) =>
         string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();

@@ -77,6 +77,19 @@ sesión de captura aplica las reglas de interpretación de ADR-0025.
   Varios ejercicios independientes en un dictado se validan y aplican juntos:
   si uno falla o queda ambiguo, no guardar parcialmente y conservar el texto.
   Cada bloque respeta las reglas de completitud, sesión, identidad y cuota.
+- **Superseries y triseries (ADR-0080):** de los miembros realmente mencionados,
+  elegir como principal el primero con carga externa (barras, mancuernas, poleas,
+  máquinas o lastre). Si todos son corporales, elegir el primero, «al cuerpo».
+  Los demás, incluidos los anteriores al principal, van con sus datos en
+  Observaciones de cada serie. No crean bloques separados ni intercambian sus
+  cifras con el principal. Una triserie con dos miembros se carga y muestra el
+  aviso de dos ejercicios mencionados, aclarando principal y complemento.
+- **Series enumeradas (ADR-0080):** nombre + ordinales explícitos 1..N y datos,
+  sin cantidad total, permite crear las filas si ese ejercicio es nuevo en la
+  sesión. Si ya existe, actualizar esos ordinales; no duplicarlos. Exigir secuencia
+  sin huecos ni duplicados y hasta 30 series. No inventar filas intermedias, reps,
+  peso, equipo ni un tercer miembro ausente. Correcciones explícitas siguen como
+  actualizaciones. La cantidad total explícita conserva el alta de lotes vigente.
 - **Regla para avanzar de ejercicio (ADR-0020)**: cada serie debe tener
   repeticiones y peso antes de iniciar el siguiente ejercicio. El peso puede ser
   una carga numérica en kg o «al cuerpo». Reps y peso se pueden completar en

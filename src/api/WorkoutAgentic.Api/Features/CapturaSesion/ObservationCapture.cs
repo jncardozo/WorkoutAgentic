@@ -37,7 +37,8 @@ internal sealed partial class SesionCapturaServicio
         var marker = FirstObservationMarker(text);
         // Solo nombre opcional + «observaciones»: los números posteriores son
         // relato/selector, no valores para crear o actualizar series.
-        var standalone = marker.Success && !TrainingDataMarker.IsMatch(text[..marker.Index]);
+        var standalone = marker.Success && !TrainingDataMarker.IsMatch(text[..marker.Index])
+            && !(entities.CombinedExercises is { Count: > 1 } && !IsObservationUpdate(entities));
         if (standalone && !TrainingTechniques.Contains(marker.Value) && string.IsNullOrWhiteSpace(text[(marker.Index + marker.Length)..]))
             return "¿Qué observación querés guardar? No cambié las filas.";
         if (HasObservationNamePrefix(analysis.TextoProcesado)
